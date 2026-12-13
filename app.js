@@ -185,11 +185,13 @@ async function handleCode(raw){const c=String(raw).replace(/\D/g,'');if(c.length
  const m=D.mine.find(a=>a.code&&cands.includes(a.code));if(m)return PICK('m:'+m.id);
  const i=DB.off.findIndex(a=>cands.includes(a[0]));if(i>=0){toast('Producto encontrado');return PICK('o:'+i)}
  toast('Buscando en Open Food Facts…');
+ let exists=false;
  try{const r=await fetch('https://world.openfoodfacts.org/api/v2/product/'+c+'.json?fields=product_name,product_name_es,brands,quantity,serving_quantity,nutriments');const j=await r.json();
-  if(j&&j.status===1&&j.product){const p=j.product,n=p.nutriments||{},k=n['energy-kcal_100g'];
+  if(j&&j.status===1&&j.product){exists=true;const p=j.product,n=p.nutriments||{},k=n['energy-kcal_100g'];
    if(k!=null&&!isNaN(+k)){const a={id:nid(),code:c,name:((p.product_name_es||p.product_name||'Producto '+c)+(p.brands?' · '+String(p.brands).split(',')[0]:'')).slice(0,80),k:Math.round(+k),p:+(n.proteins_100g||0),c:+(n.carbohydrates_100g||0),fa:+(n.fat_100g||0),por:+p.serving_quantity||0};D.mine.push(a);save();toast('Producto encontrado en Open Food Facts');return PICK('m:'+a.id)}}
  }catch(e){}
- modal(`<h1>No lo encontré</h1><p class="sub" style="margin:8px 0">El código ${esc(c)} no está en la base${navigator.onLine?' ni en Open Food Facts con datos de calorías':' y no hay internet para buscarlo en línea'}. Puedes crearlo con los datos de la etiqueta.</p><button class="btn" onclick="closeModal();newFood('${c}')">Crear alimento propio</button><button class="btn d" onclick="closeModal()">Cerrar</button>`)}
+ const off='https://world.openfoodfacts.org/cgi/product.pl?type=search_or_add&code='+encodeURIComponent(c);
+ modal(`<h1>No lo encontré</h1><p class="sub" style="margin:8px 0">${exists?'El código '+esc(c)+' existe en Open Food Facts, pero sin calorías cargadas.':'El código '+esc(c)+' no está en la base'+(navigator.onLine?' ni en Open Food Facts':' y no hay internet para buscarlo en línea')+'.'} Puedes crearlo ahora con los datos de la etiqueta: la app lo recordará con su código.</p><button class="btn" onclick="closeModal();newFood('${c}')">Crear alimento propio</button><a class="btn o" style="display:block;text-align:center;text-decoration:none" href="${off}" target="_blank" rel="noopener">Ayudar: agregarlo a Open Food Facts</a><div class="tag" style="margin-top:6px">Se abre el sitio de Open Food Facts; necesitas una cuenta gratuita ahí. Así el producto queda disponible para todos.</div><button class="btn d" onclick="closeModal()">Cerrar</button>`)}
 
 /* ===== PREPARAR ===== */
 const FR=[['⅛','0.125'],['¼','0.25'],['½','0.5'],['Todo','1'],['Otros g','g']];
@@ -303,6 +305,7 @@ function viewDatos(){const dias=D.lastBackup?Math.floor((Date.now()-D.lastBackup
  <p class="sub" style="margin-top:6px">Esta app es una guía y no reemplaza a un nutricionista ni a un médico. Las calorías son estimaciones: cambian con la cocción, la marca y la forma de pesar. No es adecuada para menores de edad como herramienta de dieta, ni para personas con trastornos alimentarios.</p>
  <p class="sub" style="margin-top:8px"><b>Alimentos comunes:</b> USDA FoodData Central (dominio público, CC0). Datos en inglés traducidos en los nombres comunes; los porciones también son del USDA. <a href="https://fdc.nal.usda.gov" target="_blank" rel="noopener">fdc.nal.usda.gov</a></p>
  <p class="sub" style="margin-top:8px"><b>Productos de Chile:</b> contiene información de Open Food Facts, disponible bajo la licencia ODbL; el contenido individual bajo DbCL. Son datos colaborativos y pueden tener errores. <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener">openfoodfacts.org</a></p>
+ <p class="sub" style="margin-top:8px"><b>Ayudar a completar la base:</b> si un producto chileno no aparece o no tiene calorías, puedes agregarlo a Open Food Facts (cuenta gratuita) y quedará disponible para todos. <a href="https://world.openfoodfacts.org/cgi/product.pl?type=search_or_add" target="_blank" rel="noopener">Agregar un producto</a></p>
  <p class="sub" style="margin-top:8px">Base cargada: ${DB.cur.length} alimentos comunes en español, ${F(DB.usda.length)} del USDA y ${F(DB.off.length)} productos chilenos.</p>
  <button class="btn d" onclick="wipe()">Borrar todos mis datos</button></div></div>`}
 
