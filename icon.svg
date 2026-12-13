@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 200 200" role="img" aria-label="Balanza de cocina">
+  <defs><clipPath id="marco"><circle cx="100" cy="100" r="80.5"/></clipPath></defs>
+  <rect width="200" height="200" fill="#F4F1EA"/>
+  <g transform="translate(100 100) scale(0.86) translate(-100 -100)">
+    <circle cx="100" cy="100" r="80.5" fill="#DAD5C8"/>
+    <g id="foto" clip-path="url(#marco)">
+<rect x="19.5" y="19.5" width="161" height="161" fill="#FBF3E4"/>
+<rect x="46" y="98" width="108" height="58" rx="15" fill="#E8A33D"/>
+<rect x="60" y="86" width="80" height="9" rx="4.5" fill="#14213D"/>
+<circle cx="100" cy="72" r="13" fill="#D98C7A"/><path d="M101 61 C101 52 108 48 114 49 C113 57 108 61 101 61Z" fill="#7FB5A8"/>
+<circle cx="100" cy="127" r="21" fill="#FBF3E4" stroke="#14213D" stroke-width="3"/>
+<g stroke="#14213D" stroke-width="2" stroke-linecap="round"><path d="M100 109V113M82 127H86M114 127H118"/></g>
+<path d="M100 127 L111 115" stroke="#14213D" stroke-width="3.5" stroke-linecap="round"/><circle cx="100" cy="127" r="3.5" fill="#14213D"/>
+</g>
+    <path d="M181.1 121.7 A84 84 0 1 0 121.7 181.1" fill="none" stroke="#14213D" stroke-width="7" stroke-linecap="round"/>
+    <rect x="136.4" y="136.4" width="46" height="46" rx="10" fill="#E8A33D" stroke="#F4F1EA" stroke-width="4"/>
+    <path d="M150 148 V170 H168" fill="none" stroke="#14213D" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>
