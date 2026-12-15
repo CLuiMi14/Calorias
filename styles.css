@@ -1,6 +1,6 @@
 :root{--bg:#f6efe3;--card:#fffaf1;--ink:#3b3228;--mut:#7d6e5c;--g:#5b8a5a;--p:#d9822b;--c:#c9a227;--f:#b5563f;--line:#e8dcc8}
 *{box-sizing:border-box;margin:0}
-body{font-family:system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink);padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+body{font-family:system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink);padding-bottom:calc(84px + env(safe-area-inset-bottom))}
 .app{max-width:1000px;margin:auto;padding:12px;display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
 @media(min-width:760px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.full{grid-column:1/-1}}
 .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px}
@@ -63,3 +63,13 @@ input[type=text],input[type=number],input[type=search],select,textarea{font:inhe
 .star{border:0;background:none;font-size:22px;cursor:pointer;color:#c9a227}
 a{color:var(--g)}
 .it.er{flex-wrap:nowrap}.it.er>.flex:last-child{flex:none}
+
+/* v1.1: botones cuadrados semiredondeados, botón i, bloqueo */
+.btn,.ch,.gr button,.x,.nav button,.inf,input[type=text],input[type=number],input[type=search],input[type=password],select,textarea{border-radius:10px}
+input[type=password]{font:inherit;width:100%;padding:11px 12px;border:1px solid var(--line);background:#fff;color:var(--ink);margin-top:6px;text-align:center;font-size:22px;letter-spacing:6px}
+.ch{min-height:36px}
+.nav div{gap:4px;padding:6px 6px 0}
+.nav button{padding:10px 2px;border:1.5px solid transparent}
+.nav button.on{background:#e9f1e3;border-color:var(--g)}
+.nav .inf{flex:0 0 44px;border:1.5px solid var(--g);color:var(--g);font:italic 700 20px Georgia,serif;padding:6px 0}
+.lock{position:fixed;inset:0;z-index:50;background:var(--bg);display:grid;place-items:center;padding:16px}
