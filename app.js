@@ -11,7 +11,7 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const TODAY=iso(new Date());
 /* ===== Seguridad: validación de datos (v1.1) ===== */
-const VER='1.1',RE_DATE=/^\d{4}-\d{2}-\d{2}$/,RE_PH=/^p\d{1,12}$/,RE_KEY=/^[comu]:\d{1,9}$/,RE_IMG=/^data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+\/=]+$/;
+const VER='1.2',RE_DATE=/^\d{4}-\d{2}-\d{2}$/,RE_PH=/^p\d{1,12}$/,RE_KEY=/^[comu]:\d{1,9}$/,RE_IMG=/^data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+\/=]+$/;
 function nm(v,d){v=(v===null||v===''||typeof v==='object'||typeof v==='boolean')?NaN:+v;return Number.isFinite(v)?v:(d||0)}
 function tx(v,n){return String(v==null?'':v).slice(0,n||120)}
 function pidOk(v){return typeof v==='string'&&RE_PH.test(v)?v:null}
@@ -294,27 +294,58 @@ function updPerfil(){const g=goalsCalc(),P=D.profile,el=document.getElementById(
  <div class="m" style="margin-top:8px"><span>Bajar: <b>${F(g.Bajar)}</b> kcal</span><span>Mantener: <b>${F(g.Mantener)}</b></span><span>Subir: <b>${F(g.Subir)}</b></span></div>
  <div class="tag" style="margin-top:8px">Bajar = 15% menos, con un mínimo de ${F(g.floor)} kcal. Subir = 10% más. Son estimaciones, no indicaciones médicas. Los macros se reparten 20% proteína, 50% carbohidratos y 30% grasa.</div>`}
 function fromAyu(){let j=null;try{j=JSON.parse(localStorage.getItem('ayunova:data')||'null')}catch(e){}
- if(!j){toast('No encontré datos de AyuNova en este teléfono. Escríbelos a mano.');return}
- const ws=(j.weights||[]).slice().sort((a,b)=>a.ts-b.ts),w=ws.length?ws[ws.length-1]:null,P=D.profile,got=[];
- if(w&&w.peso){P.w=w.peso;got.push('peso '+w.peso+' kg ('+new Date(w.ts).toLocaleDateString('es-CL')+')')}
- if(j.profile&&j.profile.alturaCm){P.h=j.profile.alturaCm;got.push('estatura')}
- if(j.profile&&j.profile.edad){P.age=j.profile.edad;got.push('edad')}
- if(!got.length){toast('AyuNova no tiene peso, estatura ni edad guardados todavía.');return}
- P.src='AyuNova: '+got.join(', ');save();toast('Datos traídos de AyuNova');render()}
+ if(!j){toast('No encontré datos de AyuNova en este teléfono. Escribe la edad a mano.');return}
+ const P=D.profile;if(!(j.profile&&j.profile.edad>0)){toast('AyuNova no tiene la edad guardada todavía.');return}
+ P.age=j.profile.edad;P.src='AyuNova: edad';save();toast('Edad traída de AyuNova');render()}
+/* ===== Medidas compartidas con Mi rutina y AyuNova (medidas.js) ===== */
+const CMN={mirutina:'Mi rutina',ayunova:'AyuNova',calorias:'Calorías'};
+const cmOk=()=>!!(window.CLM&&CLM.available());
+const fd=f=>new Date(f+'T12:00').toLocaleDateString('es-CL',{day:'numeric',month:'short'});
+function cmPull(){if(!cmOk())return false;const u=CLM.ultimo(),P=D.profile;let ch=false;
+ if(u.peso&&P.w!==u.peso.v){P.w=u.peso.v;ch=true}
+ const e=CLM.estatura();if(e!=null&&P.h!==e){P.h=e;ch=true}
+ if(ch){P.src='';save()}return ch}
+function cmRefresh(){const a=document.activeElement;if(S.tab==='perfil'&&!(a&&a.tagName==='INPUT'))render()}
+function cmSync(){if(!cmOk())return;const P=D.profile;CLM.copiaUnica('calorias',{w:P.w,h:P.h});
+ const recs=!CLM.ultimo().peso&&P.w?[{f:iso(new Date()),peso:P.w}]:[]; // un peso suelto sin fecha solo se usa si no hay ninguno compartido
+ const r=CLM.importar('calorias',recs,P.h||null);let t='';
+ if(r&&r.est)t='Estatura distinta en otra app ('+F1(r.est.otro)+' cm). Quedó '+F1(r.est.quedo)+' cm.';
+ const ch=cmPull();CLM.marcar('calorias');if(t)toast(t);if(ch||t)cmRefresh()}
+function cmChip(){if(!cmOk())return '';const v=CLM.vistoEn('calorias');let t;
+ if(!v.length)t='aún no vistas en Mi rutina ni AyuNova';else{const m=Math.round((Date.now()-v[0].t)/60000);t='visto en '+CMN[v[0].app]+' '+(m<2?'ahora':m<60?'hace '+m+' min':m<1440?'hace '+Math.round(m/60)+' h':'hace '+Math.round(m/1440)+' d')}
+ return `<div style="font-size:12px;padding:4px 10px;border-radius:8px;background:#e3f1e8;color:#1f6b3d;display:inline-block;margin:6px 0">🔗 Medidas compartidas · ${t}</div>`}
+function saveMed(){const g=id=>{const v=document.getElementById(id).value.replace(',','.').trim();return v===''?null:+v};
+ const w=g('mp'),h=g('mh'),c=g('mc'),a=g('ma'),R=CLM.RANGE||{peso:[20,400],est:[100,230],cint:[30,250],cad:[30,250]},P=D.profile;
+ const bad=(k,v,n)=>v!=null&&!(v>=R[k][0]&&v<=R[k][1])?n+' va entre '+R[k][0]+' y '+R[k][1]:'';
+ if(w==null&&h==null&&c==null&&a==null){toast('Anota al menos una medida');return}
+ const e=bad('peso',w,'El peso')||bad('est',h,'La estatura')||bad('cint',c,'La cintura')||bad('cad',a,'La cadera');if(e){toast(e);return}
+ if(!cmOk()){if(w!=null)P.w=w;if(h!=null)P.h=h;P.src='';save();render();toast('Guardado solo en esta app (este teléfono no permite compartir medidas)');return}
+ const o={};if(w!=null)o.peso=w;if(c!=null)o.cint=c;if(a!=null)o.cad=a;
+ if(Object.keys(o).length)CLM.set('calorias',iso(new Date()),o);
+ if(h!=null&&h!==P.h)CLM.setEst('calorias',h);
+ cmPull();CLM.marcar('calorias');render();toast('Medidas guardadas')}
+function delMed(f){if(!confirm('¿Borrar las medidas del '+fd(f)+'? También se borran en Mi rutina y AyuNova.'))return;CLM.borrar('calorias',f);cmPull();render()}
+function medCard(){if(!cmOk())return `<div class="card"><h1>Medidas</h1><div class="sub">Este teléfono no permite compartir medidas entre apps. Anota peso y estatura aquí.</div>${medForm()}</div>`;
+ const u=CLM.ultimo(),L=CLM.lista().slice().reverse().slice(0,15);
+ return `<div class="card"><h1>Medidas</h1>${cmChip()}<div class="sub">Se comparten con Mi rutina y AyuNova en este teléfono. Escribe solo lo que mediste hoy.</div>${medForm(u)}
+ <h2>Historial</h2>${L.length?L.map(x=>`<div class="it"><div>${fd(x.f)}<small>${[x.peso!=null?F1(x.peso)+' kg':null,x.cint!=null?'cintura '+F1(x.cint):null,x.cad!=null?'cadera '+F1(x.cad):null].filter(Boolean).join(' · ')}</small></div><button class="x" onclick="delMed('${x.f}')" aria-label="Borrar">✕</button></div>`).join(''):'<div class="sub">Aún no hay medidas.</div>'}</div>`}
+function medForm(u){const P=D.profile,ph=(v,f)=>v!=null?F1(v)+(f?' · '+fd(f):''):'',pw=u&&u.peso?u.peso:null,pc=u&&u.cint?u.cint:null,pa=u&&u.cad?u.cad:null;
+ return `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div><h2>Peso (kg)</h2><input id="mp" type="text" inputmode="decimal" placeholder="${esc(pw?ph(pw.v,pw.f):P.w?F1(P.w):'')}"></div><div><h2>Estatura (cm)</h2><input id="mh" type="text" inputmode="decimal" placeholder="${esc(P.h?F1(P.h):'')}"></div>
+ <div><h2>Cintura (cm)</h2><input id="mc" type="text" inputmode="decimal" placeholder="${esc(pc?ph(pc.v,pc.f):'')}"></div><div><h2>Cadera (cm)</h2><input id="ma" type="text" inputmode="decimal" placeholder="${esc(pa?ph(pa.v,pa.f):'')}"></div></div>
+ <button class="btn" style="margin-top:10px" onclick="saveMed()">Guardar medidas de hoy</button>`}
 function viewPerfil(){const P=D.profile;return `<div class="app two"><div class="card"><h1>Mi perfil</h1><div class="sub">Con esto se calcula tu meta diaria. Se guarda solo en este teléfono.</div>
- <button class="btn o" onclick="fromAyu()">Traer peso, estatura y edad desde AyuNova</button>
+ <button class="btn o" onclick="fromAyu()">Traer edad desde AyuNova</button>
  ${P.src?`<div class="tag" style="margin-top:6px">${esc(P.src)}</div>`:''}
  <h2>Sexo</h2><select onchange="pset('sex',this.value)"><option value="M" ${P.sex==='M'?'selected':''}>Hombre</option><option value="F" ${P.sex==='F'?'selected':''}>Mujer</option></select>
  <h2>Edad</h2><input type="number" inputmode="numeric" value="${P.age||''}" oninput="pset('age',this.value)">
- <h2>Estatura (cm)</h2><input type="number" inputmode="numeric" value="${P.h||''}" oninput="pset('h',this.value)">
- <h2>Peso (kg)</h2><input type="number" inputmode="decimal" value="${P.w||''}" oninput="pset('w',this.value)">
  <h2>Actividad física</h2><select onchange="pset('act',this.value)">${ACT.map(a=>`<option value="${a[1]}" ${a[1]===P.act?'selected':''}>${a[0]}</option>`).join('')}</select></div>
+ ${medCard()}
  <div class="card"><h1>Tu meta</h1><div class="sum" id="pres" style="background:#fff"></div></div></div>`}
 
 /* ===== DATOS: respaldo, alimentos propios, fuentes ===== */
 function dl(name,text){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
 async function exportData(){const withPh=document.getElementById('wph')&&document.getElementById('wph').checked;
- const out={app:'calorias',v:1,exported:Date.now(),data:D,photos:withPh?await phAll():{}};
+ const out={app:'calorias',v:1,exported:Date.now(),data:D,photos:withPh?await phAll():{}};if(cmOk())out.medidas={lista:CLM.lista(),est:CLM.estatura()};
  D.lastBackup=Date.now();out.data=D;save();dl('calorias-respaldo-'+TODAY+'.json',JSON.stringify(out));toast('Respaldo descargado');render()}
 const ob2=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:{};
 function importData(inp){const f=inp.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{let j;try{j=JSON.parse(r.result)}catch(e){toast('El archivo no es válido');return}
@@ -322,8 +353,10 @@ function importData(inp){const f=inp.files[0];if(!f)return;const r=new FileReade
  modal(`<h1>Restaurar respaldo</h1><p>Se reemplazarán los datos actuales por los del archivo: ${j.data.entries.length} registros, ${(j.data.preps||[]).length} preparaciones. Antes se guarda una copia para poder deshacer.</p><button class="btn" id="rok">Restaurar</button><button class="btn d" onclick="closeModal()">Cancelar</button>`);
  document.getElementById('rok').onclick=async()=>{let nd;try{nd=cleanData(j.data)}catch(e){toast('El respaldo tiene datos dañados');return}
  try{localStorage.setItem(KEY+'-prev',JSON.stringify({t:Date.now(),d:D}))}catch(e){toast('No pude guardar la copia previa; no restauré nada');return}
- D=nd;for(const[id,u] of Object.entries(ob2(j.photos)))await phPut(id,u);D.lastBackup=Date.now();save();closeModal();toast('Respaldo restaurado. Puedes deshacerlo en Datos.');render()}};r.readAsText(f)}
-function wipe(){if(!confirm('¿Borrar TODOS los datos de esta app en este teléfono? No se puede deshacer.'))return;[KEY,KEY+'-prev',KEY+'-danado',PINK].forEach(k=>localStorage.removeItem(k));indexedDB.deleteDatabase('calorias-photos');location.reload()}
+ D=nd;for(const[id,u] of Object.entries(ob2(j.photos)))await phPut(id,u);D.lastBackup=Date.now();save();
+ if(cmOk()&&j.medidas&&Array.isArray(j.medidas.lista))CLM.importar('calorias',j.medidas.lista.map(x=>x&&{f:x.f,peso:x.peso,cint:x.cint,cad:x.cad}),j.medidas.est);
+ closeModal();toast('Respaldo restaurado. Puedes deshacerlo en Datos.');render();cmSync()}};r.readAsText(f)}
+function wipe(){if(!confirm('¿Borrar TODOS los datos de esta app en este teléfono? Las medidas compartidas con Mi rutina y AyuNova NO se borran. No se puede deshacer.'))return;[KEY,KEY+'-prev',KEY+'-danado',PINK].forEach(k=>localStorage.removeItem(k));indexedDB.deleteDatabase('calorias-photos');location.reload()}
 function viewDatos(){const dias=D.lastBackup?Math.floor((Date.now()-D.lastBackup)/MSEC):null;
  return `<div class="app two"><div class="card"><h1>Respaldo</h1><div class="sub">${dias==null?'Aún no has hecho un respaldo.':'Último respaldo: hace '+dias+' días.'} Tus datos viven solo en este teléfono: si lo pierdes o desinstalas la app, se pierden. La app te avisa cuando pasa una semana.</div>
  <label class="sub" style="display:block;margin-top:8px"><input type="checkbox" id="wph" checked> Incluir fotos (pesa más)</label>
@@ -347,7 +380,7 @@ function undoRestore(){let p=null;try{p=JSON.parse(localStorage.getItem(KEY+'-pr
  if(!p||!p.d){toast('No hay nada que deshacer');return}
  if(!confirm('¿Volver a los datos que tenías antes de restaurar el respaldo?'))return;
  try{D=cleanData(p.d)}catch(e){toast('La copia previa está dañada');return}
- localStorage.removeItem(KEY+'-prev');save();render();toast('Restauración deshecha')}
+ localStorage.removeItem(KEY+'-prev');save();render();toast('Restauración deshecha');cmSync()}
 function dlBad(){const r=localStorage.getItem(KEY+'-danado');if(r)dl('calorias-datos-danados-'+TODAY+'.json',r)}
 function seguridadCard(){
  const has=!!pinCfg(),prev=!!localStorage.getItem(KEY+'-prev'),bad=!!localStorage.getItem(KEY+'-danado');
@@ -399,7 +432,7 @@ async function boot(){
  try{const[c,o,u]=await Promise.all(['curated','off_cl','usda'].map(n=>fetch('data/'+n+'.json').then(r=>{if(!r.ok)throw new Error(n);return r.json()})));DB.cur=c;DB.off=o;DB.usda=u;indexDB()}
  catch(e){$('#main').innerHTML='<div class="app"><div class="card">No pude cargar la base de alimentos. Revisa tu conexión y recarga.</div></div>';return}
  if(pinCfg())await lockScreen();
- render();intro();if(_bad)toast('Tus datos estaban dañados: guardé una copia aparte (pestaña Datos).');
+ render();intro();cmSync();if(window.CLM)CLM.vigilar(()=>{if(cmPull())cmRefresh()});document.addEventListener('visibilitychange',()=>{if(!document.hidden&&cmOk()){CLM.marcar('calorias');if(cmPull())cmRefresh()}});if(_bad)toast('Tus datos estaban dañados: guardé una copia aparte (pestaña Datos).');
  if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 boot();
