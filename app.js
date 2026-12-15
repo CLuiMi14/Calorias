@@ -10,12 +10,38 @@ const F1=n=>String(Math.round(n*10)/10).replace('.',',');
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const TODAY=iso(new Date());
+/* ===== Seguridad: validación de datos (v1.1) ===== */
+const VER='1.1',RE_DATE=/^\d{4}-\d{2}-\d{2}$/,RE_PH=/^p\d{1,12}$/,RE_KEY=/^[comu]:\d{1,9}$/,RE_IMG=/^data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+\/=]+$/;
+function nm(v,d){v=(v===null||v===''||typeof v==='object'||typeof v==='boolean')?NaN:+v;return Number.isFinite(v)?v:(d||0)}
+function tx(v,n){return String(v==null?'':v).slice(0,n||120)}
+function pidOk(v){return typeof v==='string'&&RE_PH.test(v)?v:null}
+function cleanData(j){
+ if(!j||typeof j!=='object'||Array.isArray(j))throw new Error('datos');
+ const arr=v=>Array.isArray(v)?v:[],ob=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:{};
+ const P=ob(j.profile),o={profile:{sex:P.sex==='F'?'F':'M',age:nm(P.age),h:nm(P.h),w:nm(P.w),act:nm(P.act,1.375),src:tx(P.src,80)},goal:OBJ.includes(j.goal)?j.goal:'Mantener',entries:[],preps:[],mine:[],favs:[],recents:[],lastBackup:nm(j.lastBackup),seenIntro:!!j.seenIntro,nid:1};
+ let mx=0;const id=v=>{v=Math.trunc(nm(v));if(v>mx)mx=v;return v};
+ const mac=x=>({k:nm(x.k),p:nm(x.p),c:nm(x.c),fa:nm(x.fa),fi:nm(x.fi)});
+ for(const e0 of arr(j.entries)){const e=ob(e0);if(!RE_DATE.test(e.date))continue;
+  const r={id:id(e.id),date:e.date,meal:MEALS.includes(e.meal)?e.meal:'Colación',name:tx(e.name),desc:tx(e.desc),g:nm(e.g),...mac(e)};
+  if(e.per&&typeof e.per==='object')r.per=mac(e.per);
+  if(e.prepId!=null)r.prepId=id(e.prepId);
+  const ph=pidOk(e.photo);if(ph)r.photo=ph;o.entries.push(r)}
+ for(const q of arr(j.preps)){const p=ob(q),t=ob(p.tot);
+  o.preps.push({id:id(p.id),name:tx(p.name),ver:Math.trunc(nm(p.ver,1)),
+   ings:arr(p.ings).map(i0=>{const i=ob(i0);return{key:RE_KEY.test(i.key)?i.key:'',name:tx(i.name),lab:i.lab==null?null:tx(i.lab,40),s:Math.trunc(nm(i.s)),g:nm(i.g),...mac(i),multi:!!i.multi}}),
+   tot:{...mac(t),w:nm(t.w)},remaining:Math.min(1,Math.max(0,nm(p.remaining))),photo:pidOk(p.photo),date:RE_DATE.test(p.date)?p.date:TODAY})}
+ for(const m0 of arr(j.mine)){const m=ob(m0);o.mine.push({id:id(m.id),code:String(m.code||'').replace(/\D/g,'').slice(0,14),name:tx(m.name,80),k:nm(m.k),p:nm(m.p),c:nm(m.c),fa:nm(m.fa),por:nm(m.por)})}
+ o.favs=arr(j.favs).filter(k=>RE_KEY.test(k)).slice(0,500);o.recents=arr(j.recents).filter(k=>RE_KEY.test(k)).slice(0,8);
+ o.nid=Math.max(nm(j.nid,1),mx);return o}
 const norm=s=>(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
 const MSEC=864e5;
 
 /* ===== Estado persistente ===== */
 let D={profile:{sex:'M',age:0,h:0,w:0,act:1.375,src:''},goal:'Mantener',entries:[],preps:[],mine:[],favs:[],recents:[],lastBackup:0,seenIntro:false,nid:1};
-try{const j=JSON.parse(localStorage.getItem(KEY)||'null');if(j&&typeof j==='object')D=Object.assign(D,j)}catch(e){}
+let _bad=false;
+try{const raw=localStorage.getItem(KEY);if(raw){let j=null;try{j=JSON.parse(raw)}catch(e){}
+ if(j){try{D=cleanData(j)}catch(e){j=null}}
+ if(!j){localStorage.setItem(KEY+'-danado',raw);_bad=true}}}catch(e){}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(D))}catch(e){toast('No pude guardar: el teléfono no tiene espacio o bloqueó el almacenamiento.')}}
 const nid=()=>{D.nid++;return D.nid};
 const S={tab:'hoy',date:TODAY,selDate:TODAY,mon:{y:+TODAY.slice(0,4),m:+TODAY.slice(5,7)-1},
@@ -24,12 +50,12 @@ function defMeal(){const h=new Date().getHours();return h<11?'Desayuno':h<16?'Al
 
 /* ===== Fotos (IndexedDB) ===== */
 const idb=()=>new Promise((res,rej)=>{const r=indexedDB.open('calorias-photos',1);r.onupgradeneeded=()=>r.result.createObjectStore('p');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
-async function phPut(id,url){try{const d=await idb();return await new Promise(r=>{const t=d.transaction('p','readwrite');t.objectStore('p').put(url,id);t.oncomplete=()=>r(true);t.onerror=()=>r(false)})}catch(e){return false}}
+async function phPut(id,url){if(!RE_PH.test(id)||!RE_IMG.test(url))return false;try{const d=await idb();return await new Promise(r=>{const t=d.transaction('p','readwrite');t.objectStore('p').put(url,id);t.oncomplete=()=>r(true);t.onerror=()=>r(false)})}catch(e){return false}}
 async function phGet(id){try{const d=await idb();return await new Promise(r=>{const q=d.transaction('p').objectStore('p').get(id);q.onsuccess=()=>r(q.result||null);q.onerror=()=>r(null)})}catch(e){return null}}
 async function phDel(id){try{const d=await idb();d.transaction('p','readwrite').objectStore('p').delete(id)}catch(e){}}
 async function phAll(){try{const d=await idb();return await new Promise(r=>{const o={},q=d.transaction('p').objectStore('p').openCursor();q.onsuccess=()=>{const c=q.result;if(c){o[c.key]=c.value;c.continue()}else r(o)};q.onerror=()=>r(o)})}catch(e){return{}}}
-function hydrate(){document.querySelectorAll('[data-phid]').forEach(el=>{const id=el.dataset.phid;if(!id)return;phGet(id).then(u=>{if(u)el.innerHTML='<img src="'+u+'" alt="">'})})}
-const phBox=(id,sz)=>`<span class="ph" ${sz?`style="width:${sz}px;height:${sz}px;font-size:${Math.round(sz/2.3)}px"`:''} data-phid="${id||''}">🍲</span>`;
+function hydrate(){document.querySelectorAll('[data-phid]').forEach(el=>{const id=el.dataset.phid;if(!id)return;phGet(id).then(u=>{if(u&&RE_IMG.test(u)){const im=new Image();im.alt='';im.src=u;el.textContent='';el.appendChild(im)}})})}
+const phBox=(id,sz)=>`<span class="ph" ${sz?`style="width:${sz}px;height:${sz}px;font-size:${Math.round(sz/2.3)}px"`:''} data-phid="${esc(id||'')}">🍲</span>`;
 
 /* ===== Utilidades UI ===== */
 function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',2600)}
@@ -290,16 +316,20 @@ function dl(name,text){const a=document.createElement('a');a.href=URL.createObje
 async function exportData(){const withPh=document.getElementById('wph')&&document.getElementById('wph').checked;
  const out={app:'calorias',v:1,exported:Date.now(),data:D,photos:withPh?await phAll():{}};
  D.lastBackup=Date.now();out.data=D;save();dl('calorias-respaldo-'+TODAY+'.json',JSON.stringify(out));toast('Respaldo descargado');render()}
+const ob2=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:{};
 function importData(inp){const f=inp.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{let j;try{j=JSON.parse(r.result)}catch(e){toast('El archivo no es válido');return}
  if(!j||j.app!=='calorias'||!j.data||!Array.isArray(j.data.entries)){toast('Este archivo no es un respaldo de Mis Calorías');return}
- modal(`<h1>Restaurar respaldo</h1><p>Se reemplazarán los datos actuales por los del archivo: ${j.data.entries.length} registros, ${(j.data.preps||[]).length} preparaciones.</p><button class="btn" id="rok">Restaurar</button><button class="btn d" onclick="closeModal()">Cancelar</button>`);
- document.getElementById('rok').onclick=async()=>{D=Object.assign(D,j.data);for(const[id,u] of Object.entries(j.photos||{}))await phPut(id,u);D.lastBackup=Date.now();save();closeModal();toast('Respaldo restaurado');render()}};r.readAsText(f)}
-function wipe(){if(!confirm('¿Borrar TODOS los datos de esta app en este teléfono? No se puede deshacer.'))return;localStorage.removeItem(KEY);indexedDB.deleteDatabase('calorias-photos');location.reload()}
+ modal(`<h1>Restaurar respaldo</h1><p>Se reemplazarán los datos actuales por los del archivo: ${j.data.entries.length} registros, ${(j.data.preps||[]).length} preparaciones. Antes se guarda una copia para poder deshacer.</p><button class="btn" id="rok">Restaurar</button><button class="btn d" onclick="closeModal()">Cancelar</button>`);
+ document.getElementById('rok').onclick=async()=>{let nd;try{nd=cleanData(j.data)}catch(e){toast('El respaldo tiene datos dañados');return}
+ try{localStorage.setItem(KEY+'-prev',JSON.stringify({t:Date.now(),d:D}))}catch(e){toast('No pude guardar la copia previa; no restauré nada');return}
+ D=nd;for(const[id,u] of Object.entries(ob2(j.photos)))await phPut(id,u);D.lastBackup=Date.now();save();closeModal();toast('Respaldo restaurado. Puedes deshacerlo en Datos.');render()}};r.readAsText(f)}
+function wipe(){if(!confirm('¿Borrar TODOS los datos de esta app en este teléfono? No se puede deshacer.'))return;[KEY,KEY+'-prev',KEY+'-danado',PINK].forEach(k=>localStorage.removeItem(k));indexedDB.deleteDatabase('calorias-photos');location.reload()}
 function viewDatos(){const dias=D.lastBackup?Math.floor((Date.now()-D.lastBackup)/MSEC):null;
  return `<div class="app two"><div class="card"><h1>Respaldo</h1><div class="sub">${dias==null?'Aún no has hecho un respaldo.':'Último respaldo: hace '+dias+' días.'} Tus datos viven solo en este teléfono: si lo pierdes o desinstalas la app, se pierden. La app te avisa cuando pasa una semana.</div>
  <label class="sub" style="display:block;margin-top:8px"><input type="checkbox" id="wph" checked> Incluir fotos (pesa más)</label>
  <button class="btn" onclick="exportData()">Descargar respaldo</button>
  <h2>Restaurar desde un archivo</h2><input type="file" accept="application/json,.json" onchange="importData(this)"></div>
+ ${seguridadCard()}
  <div class="card"><h1>Mis alimentos propios</h1>${D.mine.length?D.mine.map(a=>`<div class="it"><div>${esc(a.name)}<small>${F(a.k)} kcal · P ${F1(a.p)} · C ${F1(a.c)} · G ${F1(a.fa)} por 100 g</small></div><button class="x" onclick="delFood(${a.id})">✕</button></div>`).join(''):'<div class="sub" style="margin-top:6px">Aún no tienes. Créalos desde Hoy o Preparar.</div>'}</div>
  <div class="card full"><h1>Fuentes y avisos</h1>
  <p class="sub" style="margin-top:6px">Esta app es una guía y no reemplaza a un nutricionista ni a un médico. Las calorías son estimaciones: cambian con la cocción, la marca y la forma de pesar. No es adecuada para menores de edad como herramienta de dieta, ni para personas con trastornos alimentarios.</p>
@@ -309,21 +339,67 @@ function viewDatos(){const dias=D.lastBackup?Math.floor((Date.now()-D.lastBackup
  <p class="sub" style="margin-top:8px">Base cargada: ${DB.cur.length} alimentos comunes en español, ${F(DB.usda.length)} del USDA y ${F(DB.off.length)} productos chilenos.</p>
  <button class="btn d" onclick="wipe()">Borrar todos mis datos</button></div></div>`}
 
+/* ===== Deshacer restauración, PIN opcional e información ===== */
+const PINK='calorias:pin';
+function pinCfg(){try{return JSON.parse(localStorage.getItem(PINK)||'null')}catch(e){return null}}
+async function hashPin(pin,salt){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(salt+':'+pin));return Array.from(new Uint8Array(b)).map(x=>x.toString(16).padStart(2,'0')).join('')}
+function undoRestore(){let p=null;try{p=JSON.parse(localStorage.getItem(KEY+'-prev'))}catch(e){}
+ if(!p||!p.d){toast('No hay nada que deshacer');return}
+ if(!confirm('¿Volver a los datos que tenías antes de restaurar el respaldo?'))return;
+ try{D=cleanData(p.d)}catch(e){toast('La copia previa está dañada');return}
+ localStorage.removeItem(KEY+'-prev');save();render();toast('Restauración deshecha')}
+function dlBad(){const r=localStorage.getItem(KEY+'-danado');if(r)dl('calorias-datos-danados-'+TODAY+'.json',r)}
+function seguridadCard(){
+ const has=!!pinCfg(),prev=!!localStorage.getItem(KEY+'-prev'),bad=!!localStorage.getItem(KEY+'-danado');
+ return `<div class="card"><h1>Seguridad</h1>
+ ${window.crypto&&crypto.subtle?`<h2>Bloqueo con PIN (opcional)</h2><div class="sub">${has?'PIN activado: se pide al abrir la app.':'Sin PIN: la app abre directo.'} Es solo una traba de pantalla: no cifra los datos ni el respaldo.</div>
+ ${has?`<button class="btn o" onclick="pinForm('change')">Cambiar PIN</button><button class="btn o" onclick="pinForm('remove')">Quitar PIN</button>`:`<button class="btn o" onclick="pinForm('set')">Activar PIN</button>`}`:''}
+ ${prev?`<h2>Última restauración</h2><div class="sub">Guardé una copia de tus datos antes de restaurar.</div><button class="btn o" onclick="undoRestore()">Deshacer restauración</button>`:''}
+ ${bad?`<h2>Datos dañados</h2><div class="sub">Al abrir, tus datos estaban dañados. Guardé una copia aparte.</div><button class="btn o" onclick="dlBad()">Descargar copia dañada</button>`:''}</div>`}
+function pinForm(mode){const c=pinCfg();
+ modal(`<h1>${mode==='set'?'Activar PIN':mode==='change'?'Cambiar PIN':'Quitar PIN'}</h1>
+ ${mode!=='set'?'<h2>PIN actual</h2><input id="pcur" type="password" inputmode="numeric" maxlength="6" autocomplete="off">':''}
+ ${mode!=='remove'?'<h2>PIN nuevo (4 a 6 números)</h2><input id="pn1" type="password" inputmode="numeric" maxlength="6" autocomplete="off"><h2>Repite el PIN nuevo</h2><input id="pn2" type="password" inputmode="numeric" maxlength="6" autocomplete="off">':''}
+ <div class="sub" style="margin-top:8px">Si lo olvidas, solo podrás entrar borrando los datos de la app y restaurando un respaldo.</div>
+ <button class="btn" onclick="pinSave('${mode}')">Guardar</button><button class="btn d" onclick="closeModal()">Cancelar</button>`)}
+async function pinSave(mode){const g=i=>(document.getElementById(i)||{}).value||'',c=pinCfg();
+ if(c&&mode!=='set'&&await hashPin(g('pcur'),c.s)!==c.h){toast('El PIN actual no es correcto');return}
+ if(mode==='remove'){localStorage.removeItem(PINK);closeModal();toast('PIN quitado');render();return}
+ if(!/^\d{4,6}$/.test(g('pn1'))){toast('El PIN debe tener de 4 a 6 números');return}
+ if(g('pn1')!==g('pn2')){toast('Los PIN no coinciden');return}
+ const s=Array.from(crypto.getRandomValues(new Uint8Array(8))).map(x=>x.toString(16).padStart(2,'0')).join('');
+ localStorage.setItem(PINK,JSON.stringify({s,h:await hashPin(g('pn1'),s)}));closeModal();toast('PIN activado');render()}
+function lockScreen(){const c=pinCfg();if(!c||!(window.crypto&&crypto.subtle))return Promise.resolve();
+ return new Promise(res=>{let fails=0,until=0;const d=document.createElement('div');d.className='lock';
+  d.innerHTML='<div class="mbox"><h1>Mis Calorías</h1><div class="sub">Escribe tu PIN</div><input id="lpin" type="password" inputmode="numeric" maxlength="6" autocomplete="off"><button class="btn" id="lok">Entrar</button><button class="btn d" id="lforgot">Olvidé mi PIN</button></div>';
+  document.body.appendChild(d);const inp=d.querySelector('#lpin');inp.focus();
+  const go=async()=>{if(Date.now()<until){toast('Espera unos segundos');return}
+   if(await hashPin(inp.value,c.s)===c.h){d.remove();res()}else{fails++;inp.value='';toast('PIN incorrecto');if(fails>=5){until=Date.now()+30000;fails=0}}};
+  d.querySelector('#lok').onclick=go;inp.onkeydown=e=>{if(e.key==='Enter')go()};
+  d.querySelector('#lforgot').onclick=()=>{if(confirm('Para entrar sin PIN hay que borrar TODOS los datos de la app en este teléfono (luego puedes restaurar un respaldo). ¿Borrar?'))wipe()}})}
+function info(){modal(`<h1>Mis Calorías <small style="font-size:13px;color:var(--mut)">v${VER}</small></h1>
+ <p class="sub" style="margin:8px 0"><b>Qué hace:</b> registra lo que comes, calcula calorías y macros y los compara con tu meta diaria.</p>
+ <p class="sub" style="margin:8px 0"><b>Tus datos:</b> quedan solo en este teléfono. No hay cuenta ni servidor. Haz respaldos desde la pestaña Datos.</p>
+ <p class="sub" style="margin:8px 0"><b>Internet:</b> solo al escanear un código que no está en la base. Se consulta Open Food Facts y solo se envía el número del código.</p>
+ <p class="sub" style="margin:8px 0"><b>Aviso:</b> no reemplaza a un nutricionista ni a un médico. Los valores son estimaciones.</p>
+ <button class="btn" onclick="closeModal()">Cerrar</button>`)}
+
 /* ===== Render ===== */
 function render(){
  const v={hoy:viewHoy,prep:viewPrep,hist:viewHist,perfil:viewPerfil,datos:viewDatos}[S.tab]();
  $('#main').innerHTML=v;
- $('#nav').innerHTML=[['hoy','Hoy'],['prep','Preparar'],['hist','Historial'],['perfil','Perfil'],['datos','Datos']].map(t=>`<button class="${S.tab===t[0]?'on':''}" onclick="S.tab='${t[0]}';render();window.scrollTo(0,0)">${t[1]}</button>`).join('');
+ $('#nav').innerHTML=[['hoy','Hoy'],['prep','Preparar'],['hist','Historial'],['perfil','Perfil'],['datos','Datos']].map(t=>`<button class="${S.tab===t[0]?'on':''}" onclick="S.tab='${t[0]}';render();window.scrollTo(0,0)">${t[1]}</button>`).join('')+'<button class="inf" onclick="info()" aria-label="Información">i</button>';
  if(S.tab==='hoy'&&S.add.key)updAdd();
  if(S.tab==='prep')updB();
  if(S.tab==='perfil')updPerfil();
  hydrate()}
-function intro(){if(D.seenIntro)return;modal(`<h1>Antes de empezar</h1><p class="sub" style="margin:8px 0">Mis Calorías es una guía para registrar lo que comes. No reemplaza a un nutricionista ni a un médico, y los valores son estimaciones.</p><p class="sub">No uses metas de calorías ni dietas con menores de edad sin indicación de un pediatra o nutricionista. Tus datos se guardan solo en este teléfono: haz respaldos de vez en cuando.</p><button class="btn" onclick="D.seenIntro=true;save();closeModal()">Entiendo</button>`)}
+function intro(){if(D.seenIntro)return;modal(`<h1>Antes de empezar</h1><p class="sub" style="margin:8px 0">Mis Calorías es una guía para registrar lo que comes. No reemplaza a un nutricionista ni a un médico, y los valores son estimaciones.</p><p class="sub">No uses metas de calorías ni dietas con menores de edad sin indicación de un pediatra o nutricionista. Tus datos se guardan solo en este teléfono: haz respaldos de vez en cuando.</p><p class="sub" style="margin-top:8px">Al escanear un código que no está en la base se consulta Open Food Facts por internet (solo se envía el número del código).</p><button class="btn" onclick="D.seenIntro=true;save();closeModal()">Entiendo</button>`)}
 async function boot(){
  $('#main').innerHTML='<div class="app"><div class="card">Cargando base de alimentos…</div></div>';
  try{const[c,o,u]=await Promise.all(['curated','off_cl','usda'].map(n=>fetch('data/'+n+'.json').then(r=>{if(!r.ok)throw new Error(n);return r.json()})));DB.cur=c;DB.off=o;DB.usda=u;indexDB()}
  catch(e){$('#main').innerHTML='<div class="app"><div class="card">No pude cargar la base de alimentos. Revisa tu conexión y recarga.</div></div>';return}
- render();intro();
+ if(pinCfg())await lockScreen();
+ render();intro();if(_bad)toast('Tus datos estaban dañados: guardé una copia aparte (pestaña Datos).');
  if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 boot();
