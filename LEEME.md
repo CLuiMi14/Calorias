@@ -1,16 +1,16 @@
-# Mis Calorías (PWA)
+# Gramo a Gramo (PWA)
 
-App para registrar calorías y macros. Los datos quedan solo en el teléfono (localStorage + IndexedDB para fotos).
+App para registrar lo que comes por comida, con calorías y macros, recetas propias por porciones, historial y seguimiento de peso con meta. Antes se llamaba "Mis Calorías"; los datos anteriores se migran solos (misma clave de almacenamiento). Los datos quedan solo en el teléfono (localStorage + IndexedDB para fotos).
 
 ## Publicar (GitHub Pages)
-1. Crea un repositorio nuevo (por ejemplo `Calorias`) y sube TODO el contenido de esta carpeta.
-2. Settings > Pages > Deploy from a branch > main / root.
-3. Abre `https://<tu-usuario>.github.io/Calorias/` en el celular e instálala (menú del navegador > Instalar aplicación).
+Settings > Pages > Deploy from a branch > main / root. Instalar desde el menú del navegador > Instalar aplicación.
 
-Para poder traer el peso desde AyuNova, ambas apps deben estar bajo el mismo dominio (`<tu-usuario>.github.io`).
+## Archivos
+- `app.js`: interfaz y datos. `plan.js`: cálculos de meta, ritmo y fecha estimada (con pruebas). `medidas.js`: medidas compartidas con Mi rutina y AyuNova.
+- `data/`: curated.json (USDA, español), usda.json (USDA, inglés), off_cl.json (Open Food Facts Chile, ODbL).
+- Calorías gastadas: Mi rutina publica `cl_gasto_v1` en el mismo origen (`{v:1,dias:{'AAAA-MM-DD':{k}}}`); esta app solo lo lee.
 
-## Datos
-- `data/curated.json`: alimentos comunes en español (USDA FoodData Central, CC0). Crudo/cocido.
-- `data/usda.json`: todos los alimentos USDA Foundation + SR Legacy (nombres en inglés).
-- `data/off_cl.json`: productos chilenos de Open Food Facts (ODbL / DbCL). Datos colaborativos.
+## Pruebas
+`node tests/plan.test.js`, `node tests/medidas.test.js` y, con `python3 -m http.server 8765` en esta carpeta, `node tests/e2e.js` (requiere playwright).
+
 Si cambias archivos, sube `VERSION` en `sw.js` para que los teléfonos se actualicen.
