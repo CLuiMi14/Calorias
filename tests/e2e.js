@@ -41,5 +41,13 @@ const { chromium } = require('playwright'); const assert = require('assert');
   assert.strictEqual(await p.inputValue('#nf_code'), '5551234567');
   await p.evaluate(() => { scan(); scanTips(); });
   assert.ok(await p.isVisible('#sct'));
+  // 6. Porción por defecto y porciones/unidades
+  await p.evaluate(() => { D.mine.push({ id: 9002, code: '', name: 'Yogur 34', k: 100, p: 3, c: 10, fa: 3, por: 34 }); S.ad = { meal: 'Desayuno', view: 'list', tab: 'todos', q: '', key: null, s: 0, g: 100, por: 0.25 }; pickSheet('m:9002'); });
+  assert.strictEqual(await p.inputValue('#gin'), '34');
+  await p.evaluate(() => setU('3'));
+  assert.strictEqual(await p.evaluate(() => S.ad.g), 102);
+  await p.evaluate(() => setG('68'));
+  assert.strictEqual(await p.inputValue('#uin'), '2');
+  assert.strictEqual(await p.locator('.chips.big .ch').count(), 3);
   assert.deepStrictEqual(errs, []); console.log('e2e ok'); await b.close();
 })().catch(e => { console.error(e); process.exit(1); });

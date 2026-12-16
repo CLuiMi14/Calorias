@@ -214,7 +214,8 @@ function sheetFood(a){const f=getFood(a.key);if(!f)return'';const st=f.st[a.s],i
  <div class="sres">${f.st.length>1?`<div class="chips">${f.st.map((x,n)=>`<span class="ch ${n===a.s?'on':''}" onclick="sS(${n})">${esc(x.l)}</span>`).join('')}</div><div class="tag">Las calorías cambian mucho entre crudo y cocido: elige cómo lo pesaste.</div>`:''}
  <div class="tag" style="margin-top:4px">Por 100 g: ${F(st.k)} kcal · P ${F1(st.p)} · C ${F1(st.c)} · G ${F1(st.fa)}</div>
  <div class="gr"><button onclick="stepG(-1)" aria-label="Menos">−</button><input id="gin" type="number" inputmode="decimal" value="${a.g}" oninput="setG(this.value)"><span>g</span><button onclick="stepG(1)" aria-label="Más">+</button></div>
- <div class="chips">${st.por.slice(0,4).map(p=>`<span class="ch" onclick="usePor(${p[1]})">${esc(tr(p[0]))} ≈ ${F1(p[1])} g</span>`).join('')}${[50,100,150,200].map(g=>`<span class="ch" onclick="usePor(${g})">${g} g</span>`).join('')}</div>
+ <div class="chips big">${[50,100,250].map(g=>`<span class="ch" onclick="usePor(${g})">${g} g</span>`).join('')}</div>
+ ${unitOf(a)?`<h2>Porciones o unidades <small>(1 = ${F1(unitOf(a))} g)</small></h2><div class="gr"><button onclick="stepU(-1)" aria-label="Menos">−</button><input id="uin" type="number" inputmode="decimal" step="0.25" value="${F2(a.g/unitOf(a))}" oninput="setU(this.value)"><span>porc.</span><button onclick="stepU(1)" aria-label="Más">+</button></div>`:''}
  <div class="out" id="addout"></div><div class="tag" style="margin-top:6px">${srcTxt}</div></div>
  <div class="mfoot"><button class="btn sec" onclick="aBack()">Atrás</button><button class="btn" onclick="addFood()">Aceptar</button></div>`}
 function sheetRec(a){const r=recipeById(+a.key.slice(2));if(!r)return'';
@@ -223,12 +224,15 @@ function sheetRec(a){const r=recipeById(+a.key.slice(2));if(!r)return'';
  <div class="chips">${[['¼',0.25],['⅓',0.33],['½',0.5],['1',1]].map(p=>`<span class="ch" onclick="usePorc(${p[1]})">${p[0]}</span>`).join('')}</div>
  <div class="out" id="recout"></div><div class="tag" style="margin-top:6px">Se guarda una copia de la receta de hoy: si la cambias después, este registro no cambia.</div></div>
  <div class="mfoot"><button class="btn sec" onclick="aBack()">Atrás</button><button class="btn" onclick="addRec()">Aceptar</button></div>`}
-function pickSheet(key){const a=S.ad;a.key=key;a.s=0;a.g=100;a.por=0.25;a.view=key[0]==='r'?'rec':'food';renderSheet()}
+function pickSheet(key){const a=S.ad;a.key=key;a.s=0;a.g=100;if(key[0]!=='r'){const f0=getFood(key),p0=f0&&f0.st[0].por[0];if(p0&&p0[1]>0)a.g=p0[1]}a.por=0.25;a.view=key[0]==='r'?'rec':'food';renderSheet()}
 function aBack(){S.ad.view='list';renderSheet()}
 function sS(n){S.ad.s=n;renderSheet()}
+function unitOf(a){const f=getFood(a.key),p=f&&f.st[a.s]&&f.st[a.s].por[0];return p&&p[1]>0?p[1]:0}
+function setU(v){const a=S.ad,u=unitOf(a);if(!u)return;a.g=Math.max(0,Math.round((+v||0)*u*10)/10);const e=document.getElementById('gin');if(e)e.value=a.g;updAdd()}
+function stepU(d){const a=S.ad,u=unitOf(a);if(!u)return;const n=Math.max(0,Math.round((a.g/u+d)*4)/4);setU(n);const e=document.getElementById('uin');if(e)e.value=F2(n)}
 function usePor(g){S.ad.g=g;renderSheet()}
-function setG(v){S.ad.g=Math.max(0,Math.round((+v||0)*10)/10);updAdd()}
-function stepG(d){const a=S.ad,s=a.g<50?5:10;setG(a.g+d*s);const e=document.getElementById('gin');if(e)e.value=a.g}
+function setG(v){S.ad.g=Math.max(0,Math.round((+v||0)*10)/10);const u=unitOf(S.ad),e=document.getElementById('uin');if(u&&e)e.value=F2(S.ad.g/u);updAdd()}
+function stepG(d){const a=S.ad,s=a.g<50?5:10;setG(a.g+d*s);const e=document.getElementById('gin');if(e)e.value=a.g;const u=unitOf(a),e2=document.getElementById('uin');if(u&&e2)e2.value=F2(a.g/u)}
 function updAdd(){const a=S.ad,f=getFood(a.key);if(!f)return;const x=per(f.st[a.s],a.g),el=document.getElementById('addout');if(el)el.innerHTML=`<b>${F(x.k)} kcal</b><small>P ${F1(x.p)} · C ${F1(x.c)} · G ${F1(x.fa)} g</small>`}
 function setP(v){S.ad.por=Math.max(0,Math.round((+v||0)*100)/100);updRec()}
 function stepP(d){const a=S.ad;setP(a.por+d*(a.por<1?0.05:0.25));const e=document.getElementById('pin');if(e)e.value=a.por}
@@ -238,7 +242,7 @@ function toggleFav(key){const i=D.favs.indexOf(key);if(i>=0)D.favs.splice(i,1);e
 function pushRecent(k){D.recents=[k].concat(D.recents.filter(x=>x!==k)).slice(0,8)}
 function addFood(){const a=S.ad,f=getFood(a.key);if(!f)return;if(!(a.g>0)){toast('Pon un gramaje');return}
  const st=f.st[a.s],x=per(st,a.g);
- D.entries.push({id:nid(),date:S.date,meal:a.meal,name:stName(f,a.s),desc:F1(a.g)+' g',g:a.g,per:{k:st.k,p:st.p,c:st.c,fa:st.fa,fi:st.fi||0},...x});
+ D.entries.push({id:nid(),date:S.date,meal:a.meal,name:stName(f,a.s),desc:F1(a.g)+' g'+(unitOf(a)&&Math.abs(a.g/unitOf(a)-1)>0.01?' · '+F2(a.g/unitOf(a))+' porc.':''),g:a.g,per:{k:st.k,p:st.p,c:st.c,fa:st.fa,fi:st.fi||0},...x});
  pushRecent(a.key);save();toast('Agregado a '+a.meal);closeSheet();render()}
 function addRec(){const a=S.ad,r=recipeById(+a.key.slice(2));if(!r)return;if(!(a.por>0&&a.por<=50)){toast('Pon las porciones (por ejemplo 0,25)');return}
  const q=a.por,t=r.tot;
