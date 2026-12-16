@@ -32,5 +32,14 @@ const { chromium } = require('playwright'); const assert = require('assert');
   await p.evaluate(() => { D.profile.age = 15; save(); S.tab = 'aj'; S.pd = null; render(); });
   assert.strictEqual(await p.evaluate(() => goalKcal()), null);
   assert.strictEqual(await p.locator('#plan .seg button').count(), 1);
+  // 5. Códigos de barras: alimento propio con código se encuentra tipeando; editor de recetas busca
+  await p.evaluate(() => { D.mine.push({ id: 9001, code: '7802910007338', name: 'Yogur prueba', k: 65, p: 6, c: 7, fa: 1, por: 140 }); S.tab = 'hoy'; render(); openAdd('Desayuno'); sSearch('7802910007338'); });
+  assert.ok(/Yogur prueba/.test(await p.evaluate(() => document.body.innerHTML)));
+  const sh = await p.evaluate(() => searchHtml('7802910007338') + '|' + searchHtml('1234567890123'));
+  assert.ok(/Yogur prueba/.test(sh) && /crear el código 1234567890123/.test(sh));
+  await p.evaluate(() => { closeModal && 0; newFood('5551234567', 0); });
+  assert.strictEqual(await p.inputValue('#nf_code'), '5551234567');
+  await p.evaluate(() => { scan(); scanTips(); });
+  assert.ok(await p.isVisible('#sct'));
   assert.deepStrictEqual(errs, []); console.log('e2e ok'); await b.close();
 })().catch(e => { console.error(e); process.exit(1); });
