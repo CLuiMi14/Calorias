@@ -101,7 +101,7 @@ const stName=(f,s)=>{const l=f.st[s||0].l;return f.name+(l&&f.st.length>1?' ('+l
 const per=(st,g)=>({k:st.k*g/100,p:st.p*g/100,c:st.c*g/100,fa:st.fa*g/100,fi:(st.fi||0)*g/100});
 function row(key,name,sub,k){return `<div onclick="PICK('${key}')"><span class="nm">${esc(name)}${sub?`<small>${esc(sub)}</small>`:''}</span><small>${k}</small></div>`}
 function searchAll(q){q=norm(q);const out={m:[],c:[],o:[],u:[],code:null};if(!q)return out;
- if(/^\d{8,14}$/.test(q)){const i=DB.off.findIndex(a=>a[0]===q);if(i>=0)out.o.push('o:'+i);return out}
+ if(/^\d{8,14}$/.test(q)){const cs=[q];if(q.length===12)cs.push('0'+q);if(q.length===13&&q[0]==='0')cs.push(q.slice(1));D.mine.forEach(a=>{if(a.code&&cs.includes(a.code))out.m.push('m:'+a.id)});const i=DB.off.findIndex(a=>cs.includes(a[0]));if(i>=0)out.o.push('o:'+i);out.code=q;return out}
  const toks=q.split(' ');
  for(const fz of [false,true]){
   if(fz&&(out.m.length||out.c.length||out.o.length||out.u.length))break;
@@ -198,6 +198,8 @@ function sheetRows(a){const q=norm(a.q),sec=(t,ks)=>ks.length?`<div class="sec">
   return sec('Recientes',rc)+sec('⭐ Favoritos',fv)+sec('Mis recetas y alimentos propios',recMatches('').concat(mineMatches('')).filter(k=>!rc.includes(k)))||'<div style="cursor:default"><small>Escribe para buscar entre miles de alimentos.</small></div>'}
  const r=searchAll(a.q),mine=r.m;
  const h=sec('Tus alimentos',mine)+sec('Alimentos comunes',r.c)+sec('Productos de Chile',r.o)+sec('Otros alimentos (USDA, en inglés)',r.u)+sec('Mis recetas',recMatches(a.q));
+ const cr=r.code?`<div onclick="handleCode('${r.code}')"><span class="nm">🔎 ${h?'Buscar también en línea':'No está en la base: buscar en línea o crear'} el código ${r.code}</span></div>`:'';
+ if(r.code)return h+cr;
  return h||'<div style="cursor:default"><small>Sin resultados. Prueba otra palabra o crea tu propio alimento en Recetas.</small></div>'}
 function sheetList(a){return `<div class="top"><h1>Agregar a ${esc(a.meal)}</h1><button class="inf" onclick="info('add')" aria-label="Información">i</button></div>
  <div class="srow"><input id="sq" type="search" placeholder="Buscar alimento…" value="${esc(a.q)}" oninput="sSearch(this.value)" autocomplete="off"><button class="sqb" onclick="scan()" aria-label="Escanear código de barras">${BC}</button></div>
@@ -271,6 +273,10 @@ function bDel(i){S.b.ings.splice(i,1);render()}
 function updTot(){const t=sumIngs(S.b.ings),e=document.getElementById('rtot');if(e)e.textContent=F(t.k)+' kcal';const w=document.getElementById('rw');if(w)w.textContent=F(t.w)+' g · P '+F(t.p)+' · C '+F(t.c)+' · G '+F(t.fa)}
 function rSearch(v){const e=document.getElementById('r2');if(e)e.innerHTML=norm(v)?(searchHtml(v)+recSec(v)):''}
 function recSec(v){return ''}
+function searchHtml(v){const r=searchAll(v),sec=(t,ks)=>ks.length?`<div class="sec">${t}</div>${ks.map(rowFor).join('')}`:'';
+ const h=sec('Tus alimentos',r.m)+sec('Alimentos comunes',r.c)+sec('Productos de Chile',r.o)+sec('Otros alimentos (USDA, en inglés)',r.u);
+ const cr=r.code?`<div onclick="handleCode('${r.code}')"><span class="nm">🔎 ${h?'Buscar también en línea':'No está en la base: buscar en línea o crear'} el código ${r.code}</span></div>`:'';
+ return (h||(r.code?'':'<div style="cursor:default"><small>Sin resultados.</small></div>'))+cr}
 function bPhoto(inp){const f=inp.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const cv=document.createElement('canvas'),m=480,s=Math.min(1,m/Math.max(im.width,im.height));cv.width=im.width*s;cv.height=im.height*s;cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);S.b.photo=cv.toDataURL('image/jpeg',.72);const prev=document.getElementById('bph');if(prev)prev.innerHTML='<img src="'+S.b.photo+'" alt="">'};im.src=r.result};r.readAsDataURL(f)}
 function viewRecEd(){const b=S.b,t=sumIngs(b.ings),p=b.pick,pf=p&&getFood(p.key);
  let pk='';
@@ -297,18 +303,22 @@ function saveRecipe(asNew){const b=S.b;if(!b.ings.length||!b.ings.some(i=>i.g>0)
 
 /* ===== Alimento propio (un solo producto) ===== */
 function newFood(code,id){const a=id?D.mine.find(x=>x.id===id):null;window._nfCode=code||(a&&a.code)||'';window._nfId=id||0;
- modal(`<h1>${a?'Editar alimento propio':'Nuevo alimento propio'}</h1>${window._nfCode?`<div class="sub">Código de barras: ${esc(window._nfCode)}</div>`:''}<div class="sub">Un solo producto, con los valores por cada 100 g (mira la etiqueta nutricional).</div>
+ modal(`<h1>${a?'Editar alimento propio':'Nuevo alimento propio'}</h1><div class="sub">Un solo producto, con los valores por cada 100 g (mira la etiqueta nutricional).</div>
  <h2>Nombre</h2><input id="nf_n" type="text" maxlength="80" value="${a?esc(a.name):''}"><h2>Calorías (kcal)</h2><input id="nf_k" type="number" inputmode="decimal" value="${a?a.k:''}">
  <h2>Proteína (g)</h2><input id="nf_p" type="number" inputmode="decimal" value="${a?a.p:''}"><h2>Carbohidratos (g)</h2><input id="nf_c" type="number" inputmode="decimal" value="${a?a.c:''}"><h2>Grasa (g)</h2><input id="nf_f" type="number" inputmode="decimal" value="${a?a.fa:''}">
  <h2>Gramos de una porción o unidad (opcional)</h2><input id="nf_s" type="number" inputmode="decimal" value="${a&&a.por?a.por:''}">
+ <h2>Código de barras (opcional)</h2><input id="nf_code" type="text" inputmode="numeric" maxlength="14" placeholder="Para reconocerlo al escanear" value="${esc(window._nfCode)}">
  <div class="mfoot"><button class="btn sec" onclick="closeModal()">Cancelar</button><button class="btn" onclick="saveFood()">Aceptar</button></div>`)}
 function saveFood(){const v=id=>+document.getElementById(id).value||0,n=document.getElementById('nf_n').value.trim(),k=v('nf_k');
  if(!n||!(k>=0&&k<=900)){toast('Pon un nombre y calorías entre 0 y 900 por 100 g');return}
- const x={name:n,k,p:v('nf_p'),c:v('nf_c'),fa:v('nf_f'),por:v('nf_s')||0};
+ const code=(document.getElementById('nf_code').value||'').replace(/\D/g,'');
+ if(code&&!/^\d{8,14}$/.test(code)){toast('El código de barras tiene entre 8 y 14 números');return}
+ if(code&&D.mine.some(y=>y.code===code&&y.id!==window._nfId)){toast('Ya tienes otro alimento con ese código');return}
+ const x={name:n,k,p:v('nf_p'),c:v('nf_c'),fa:v('nf_f'),por:v('nf_s')||0,code};
  if(x.p+x.c+x.fa>105){toast('Proteína + carbohidratos + grasa no pueden superar 100 g');return}
  const eid=window._nfId;window._nfId=0;
  if(eid){const a=D.mine.find(y=>y.id===eid);if(a)Object.assign(a,x);save();closeModal();toast('Alimento actualizado (lo ya registrado no cambia)');render();return}
- const a={id:nid(),code:window._nfCode||'',...x};window._nfCode='';D.mine.push(a);save();closeModal();toast('Alimento guardado');if(S.ad)pickSheet('m:'+a.id);else if(S.tab==='rec'&&S.b.open)rPick('m:'+a.id);else render()}
+ const a={id:nid(),...x};window._nfCode='';D.mine.push(a);save();closeModal();toast('Alimento guardado');if(S.ad)pickSheet('m:'+a.id);else if(S.tab==='rec'&&S.b.open)rPick('m:'+a.id);else render()}
 function delFood(id){if(!confirm('¿Borrar este alimento propio? Los registros ya hechos no cambian.'))return;D.mine=D.mine.filter(a=>a.id!==id);save();render()}
 
 /* ===== Escáner de código de barras ===== */
@@ -316,9 +326,10 @@ let _stream=null,_scanOn=false;
 function stopScan(){_scanOn=false;if(_stream){_stream.getTracks().forEach(t=>t.stop());_stream=null}}
 function closeScan(){stopScan();closeModal()}
 function scanType(){const c=document.getElementById('scc').value;stopScan();closeModal();handleCode(c)}
+function scanTips(){const e=document.getElementById('sct');if(e)e.style.display=e.style.display==='none'?'block':'none'}
 async function scan(){
  const can='BarcodeDetector' in window&&navigator.mediaDevices&&navigator.mediaDevices.getUserMedia;
- modal(`<h1>Escanear código de barras</h1>${can?'<video id="scv" playsinline muted style="width:100%;border-radius:12px;background:#000;margin-top:8px"></video><div class="sub" id="scs">Apunta la cámara al código…</div>':'<div class="sub" style="margin:8px 0">Este navegador no puede escanear con la cámara. Escribe el código aquí:</div>'}<h2>O escribe el código</h2><input id="scc" type="text" inputmode="numeric" placeholder="7801234567890"><button class="btn" onclick="scanType()">Buscar</button><button class="btn d" onclick="closeScan()">Cerrar</button>`);
+ modal(`<div class="top"><h1>Escanear código de barras</h1><button class="inf" onclick="scanTips()" aria-label="Cómo escanear">i</button></div><div class="sub" id="sct" style="display:none;background:#eaf2ec;border-radius:12px;padding:10px;margin:6px 0;font-size:13.5px;line-height:1.5"><b>Cómo escanear</b><br>1. Pon el código a unos <b>10 a 20 cm</b> de la cámara; si no enfoca, aléjalo un poco.<br>2. Que quede <b>horizontal y completo</b>, ocupando cerca de la mitad del ancho.<br>3. Usa <b>buena luz</b> y evita reflejos en envases brillantes.<br>4. Mantén el celular <b>quieto unos 2 segundos</b>.<br>5. Si no lee, escribe los números del código abajo: funciona igual.</div>${can?'<video id="scv" playsinline muted style="width:100%;border-radius:12px;background:#000;margin-top:8px"></video><div class="sub" id="scs">Apunta la cámara al código…</div>':'<div class="sub" style="margin:8px 0">Este navegador no puede escanear con la cámara. Escribe el código aquí:</div>'}<h2>O escribe el código</h2><input id="scc" type="text" inputmode="numeric" placeholder="7801234567890"><button class="btn" onclick="scanType()">Buscar</button><button class="btn d" onclick="closeScan()">Cerrar</button>`);
  if(!can)return;
  try{_stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
   const v=document.getElementById('scv');if(!v){stopScan();return}v.srcObject=_stream;await v.play();
