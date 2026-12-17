@@ -25,7 +25,7 @@ function cleanData(j){
  const arr=v=>Array.isArray(v)?v:[],ob=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:{};
  const P=ob(j.profile),PL=ob(j.plan);
  const o={profile:{sex:['M','F','N','P'].includes(P.sex)?P.sex:'M',nac:RE_DATE.test(P.nac||'')?P.nac:'',age:nm(P.age),h:nm(P.h),w:nm(P.w),act:nm(P.act,1.375),src:tx(P.src,80)},
-  plan:{obj:OBJ.includes(PL.obj)?PL.obj:(OBJ.includes(j.goal)?j.goal:'Mantener'),target:nm(PL.target),rate:['lig','nor','agr','cus'].includes(PL.rate)?PL.rate:'nor',grams:nm(PL.grams),start:RE_DATE.test(PL.start)?PL.start:'',startW:nm(PL.startW)},
+  plan:{obj:OBJ.includes(PL.obj)?PL.obj:(OBJ.includes(j.goal)?j.goal:'Mantener'),target:nm(PL.target),rate:['lig','nor','agr','cus'].includes(PL.rate)?PL.rate:'nor',grams:nm(PL.grams),start:RE_DATE.test(PL.start)?PL.start:'',startW:nm(PL.startW),gnow:nm(PL.gnow),cambios:arr(PL.cambios).slice(0,60).map(c=>ob(c)).filter(c=>RE_DATE.test(c.f||'')&&nm(c.g)>0).map(c=>({f:c.f,g:Math.round(nm(c.g)),rate:['lig','nor','agr','cus'].includes(c.rate)?c.rate:'cus'}))},
   meals:[],entries:[],recipes:[],mine:[],codes:{},favs:[],recents:[],lastBackup:nm(j.lastBackup),seenIntro:!!j.seenIntro,nid:1};
  let mx=0;const id=v=>{v=Math.trunc(nm(v));if(v>mx)mx=v;return v};
  const mac=x=>({k:nm(x.k),p:nm(x.p),c:nm(x.c),fa:nm(x.fa),fi:nm(x.fi)});
@@ -53,7 +53,7 @@ const norm=s=>(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').repl
 const MSEC=864e5;
 
 /* ===== Estado persistente ===== */
-let D={profile:{sex:'M',nac:'',age:0,h:0,w:0,act:1.375,src:''},plan:{obj:'Mantener',target:0,rate:'nor',grams:0,start:'',startW:0},meals:defMeals(),entries:[],recipes:[],mine:[],codes:{},favs:[],recents:[],lastBackup:0,seenIntro:false,nid:10};
+let D={profile:{sex:'M',nac:'',age:0,h:0,w:0,act:1.375,src:''},plan:{obj:'Mantener',target:0,rate:'nor',grams:0,start:'',startW:0,gnow:0,cambios:[]},meals:defMeals(),entries:[],recipes:[],mine:[],codes:{},favs:[],recents:[],lastBackup:0,seenIntro:false,nid:10};
 let _bad=false;
 try{const raw=localStorage.getItem(KEY);if(raw){let j=null;try{j=JSON.parse(raw)}catch(e){}
  if(j){try{D=cleanData(j)}catch(e){j=null}}
@@ -126,9 +126,13 @@ const dayTot=d=>dayEntries(d).reduce((a,e)=>({k:a.k+e.k,p:a.p+e.p,c:a.c+e.c,fa:a
 const r10=x=>Math.round(x/10)*10;
 function tdeeInfo(){const P=D.profile;if(!(P.age>=18)||!P.h||!P.w)return null;
  const bmr=10*P.w+6.25*P.h-5*P.age+(P.sex==='M'?5:P.sex==='F'?-161:-78);return{bmr,tdee:bmr*P.act,floor:P.sex==='M'?1500:1200}} // N/P: punto medio entre hombre y mujer, piso 1.200
+/* g/semana vigentes: si el ritmo es en %, se recalcula con el peso actual (cada pesaje); si son "mis gramos", los que elegiste (con tope). */
+function gramsNow(){const pl=D.plan;if(!pl||pl.obj==='Mantener')return 0;const w=curW();
+ if(pl.rate&&pl.rate!=='cus'&&w>0&&D.profile.h>0){const im=GG.imc(w,D.profile.h),pc=GG.pctOf(pl.obj,pl.rate,im);if(pc)return Math.min(GG.gramsWeek(w,pc),GG.capGrams(pl.obj,w))}
+ const g=pl.gnow>0?pl.gnow:pl.grams;return w>0&&g>0?Math.min(g,GG.capGrams(pl.obj,w)||g):g}
 function goalsCalc(){const t=tdeeInfo();if(!t)return null;const pl=D.plan;let kcal,limited=false;
  if(pl.obj==='Mantener')kcal=r10(t.tdee);
- else if(pl.grams>0){const r=GG.dailyGoal(t.tdee,pl.obj,pl.grams,t.floor);kcal=r.kcal;limited=r.limited}
+ else if(gramsNow()>0){const r=GG.dailyGoal(t.tdee,pl.obj,gramsNow(),t.floor);kcal=r.kcal;limited=r.limited}
  else kcal=pl.obj==='Bajar'?Math.max(t.floor,r10(t.tdee*.85)):r10(t.tdee*1.1); // plan antiguo (15 % menos o 10 % más) hasta que lo configures
  return{...t,kcal,limited,obj:pl.obj,legacy:pl.obj!=='Mantener'&&!(pl.grams>0)}}
 const goalKcal=()=>{const g=goalsCalc();return g?g.kcal:null};
@@ -640,27 +644,39 @@ function planSum(d){const o=planPreview(d);if(o.err)return `<div class="sub" sty
  if(d.obj==='Mantener')return `<b>Resumen</b><div class="sub" style="margin-top:3px">Mantener tu peso. Meta diaria: <b>${F(o.kcal)} kcal</b> (+ lo que gastes en ejercicio).</div>`;
  return `<b>Resumen</b><div class="sub" style="margin-top:3px">${d.obj==='Bajar'?'Bajar':'Subir'} ${F1(Math.abs(o.w-o.tg))} kg en unas ${Math.round(o.weeks)} semanas (hasta el ${fmtL(o.end)}).<br>Meta diaria: <b>${F(o.kcal)} kcal</b> (+ lo que gastes en ejercicio).${o.limited?'<br>⚠️ Para ese ritmo tocaría comer menos de '+F(o.floor)+' kcal; dejé ese mínimo por seguridad, así que irás más lento.':''}</div>`}
 function updPlan(){const e=document.getElementById('pdsum');if(e&&S.pd)e.innerHTML=planSum(S.pd)}
+function planIni(){const pl=D.plan;if(!pl||pl.obj==='Mantener'||!(pl.target>0&&pl.grams>0&&pl.start&&pl.startW>0))return null;
+ const gap=Math.abs(pl.startW-pl.target),r=pl.grams/1000,sem=gap/r;return{start:pl.start,w:pl.startW,g:pl.grams,mid:GG.addDays(pl.start,Math.ceil(sem/2*7)),end:GG.addDays(pl.start,Math.ceil(sem*7)),pw:(pl.startW+pl.target)/2}}
 function planCard(){if(!S.pd)pdInit();const d=S.pd,P=D.profile,w=curW(),minor=P.age>0&&P.age<18,im=GG.imc(w,P.h),objs=minor?['Mantener']:OBJ;
- const incomplete=!minor&&!(P.age>=18&&P.h&&w);
+ const incomplete=!minor&&!(P.age>=18&&P.h&&w),meta=d.obj!=='Mantener'&&!minor;
  let rates='';
- if(d.obj!=='Mantener'&&!minor){const tr=GG.tramos(d.obj,im),nm3=['Ligera','Normal','Agresiva'],ks=['lig','nor','agr'];
-  rates=`<h2>Ritmo ${d.obj==='Bajar'?(im!=null&&im<25?'(IMC bajo 25)':'(IMC 25 o más)'):''}</h2>`+ks.map((k,i)=>`<div class="opt ${d.rate===k?'on':''}" onclick="pdSet('rate','${k}')"><div class="rd"></div><b>${nm3[i]}${k==='agr'?' ⚠️':''}</b><span>${String(tr[i]).replace('.',',')} % · ${w?F(GG.gramsWeek(w,tr[i])):'—'} g/sem</span></div>`).join('')
-  +`<div class="opt ${d.rate==='cus'?'on':''}" onclick="pdSet('rate','cus')"><div class="rd"></div><b>Mis gramos</b><span>máx. ${w?F(GG.capGrams(d.obj,w)):'—'} g/sem</span></div>`
+ if(meta){const tr=GG.tramos(d.obj,im),nm3=['Ligera','Normal','Agresiva'],ks=['lig','nor','agr'];
+  rates=`<h2>Planes · g por semana</h2><div class="pg">`+ks.map((k,i)=>`<div class="opt pl ${d.rate===k?'on':''}" onclick="pdSet('rate','${k}')"><b>${nm3[i]}${k==='agr'?' ⚠️':''}</b><span>${String(tr[i]).replace('.',',')} % · ${w?F(GG.gramsWeek(w,tr[i])):'—'} g</span></div>`).join('')
+  +`<div class="opt pl ${d.rate==='cus'?'on':''}" onclick="pdSet('rate','cus')"><b>Mis gramos</b><span>máx. ${w?F(GG.capGrams(d.obj,w)):'—'} g</span></div></div>`
   +(d.rate==='cus'?`<input type="number" inputmode="numeric" placeholder="Gramos por semana" value="${esc(d.cus)}" oninput="pdSet('cus',this.value,true)" style="margin-top:6px">`:'')}
+ const pi=planIni();
+ const ini=pi?`<div class="sub pini">📍 <b>Plan inicial</b>: ${fmtD(pi.start)} ${pi.start.slice(0,4)} · ${F1(pi.w)} kg · ${F(pi.g)} g/sem<br>50 % (${F1(pi.pw)} kg): ${fmtD(pi.mid)} · Meta: ${fmtD(pi.end)} ${pi.end.slice(0,4)}${(D.plan.cambios||[]).length?`<br>Cambios de ritmo: ${D.plan.cambios.map(c=>fmtD(c.f)+' ('+F(c.g)+' g)').join(', ')}`:''}</div>
+  <button class="btn o" onclick="planReset()">Reiniciar comparación</button>`:'';
  return `<div class="card" id="plan"><div class="top"><h1>Mi plan</h1><button class="inf" onclick="info('plan')" aria-label="Información">i</button></div>
  <div class="sub">Peso actual ${w?F1(w)+' kg':'—'}${im?' · IMC '+F1(im):''}</div>
  ${incomplete?'<div class="sub" style="margin-top:6px">Completa edad, estatura y peso (más abajo) para armar tu plan.</div>':''}
- <h2>Objetivo</h2><div class="seg">${objs.map(o=>`<button class="${d.obj===o?'on':''}" onclick="pdSet('obj','${o}')">${o}</button>`).join('')}</div>
+ <div class="orow"><div class="oc1"><h2>Objetivo</h2><div class="seg sm">${objs.map(o=>`<button class="${d.obj===o?'on':''}" onclick="pdSet('obj','${o}')">${o}</button>`).join('')}</div></div>
+ ${meta?`<div class="oc2"><h2>Meta (kg)</h2><input type="text" inputmode="decimal" value="${esc(d.target)}" placeholder="Ej: 90" oninput="pdSet('target',this.value,true)"></div>`:''}</div>
  ${minor?'<div class="sub" style="margin-top:6px">Para menores de 18 años solo está “Mantener”: bajar o subir de peso debe hacerse con un adulto responsable y un médico o nutricionista.</div>':''}
- ${d.obj!=='Mantener'&&!minor?`<h2>Meta de peso (kg)</h2><input type="text" inputmode="decimal" value="${esc(d.target)}" placeholder="Ej: 90" oninput="pdSet('target',this.value,true)">`:''}
  ${rates}<div class="sum" id="pdsum" style="margin-top:10px"></div>
- <div class="tag" style="margin-top:6px">Con IMC bajo 25 los tramos para bajar son más suaves (0,1 / 0,4 / 0,8 %). Son aproximaciones, no consejo médico.</div>
- ${minor?'':`<div class="mfoot inl"><button class="btn sec" onclick="S.pd=null;render()">Cancelar</button><button class="btn" onclick="planSave()">Aceptar</button></div>`}</div>`}
+ ${minor?'':`<div class="mfoot inl"><button class="btn sec" onclick="S.pd=null;render()">Cancelar</button><button class="btn" onclick="planSave()">Aceptar</button></div>`}${ini}</div>`}
+function pubPlan(){if(cmOk()&&D.plan.obj!=='Mantener')CLM.setPlan('calorias',{obj:D.plan.obj,target:D.plan.target,grams:D.plan.grams,start:D.plan.start,startW:D.plan.startW,gnow:D.plan.gnow,cambios:D.plan.cambios})}
 function planSave(){const d=S.pd,o=planPreview(d);if(o.err){toast(o.err);return}
  if(d.rate==='agr'&&d.obj!=='Mantener'&&!confirm('El ritmo agresivo es el máximo permitido y exige más disciplina. Conviene hacerlo con apoyo de un nutricionista. ¿Usar este ritmo?'))return;
- D.plan=d.obj==='Mantener'?{obj:'Mantener',target:0,rate:'nor',grams:0,start:TODAY,startW:o.w}:{obj:d.obj,target:o.tg,rate:d.rate,grams:o.g,start:TODAY,startW:o.w};
- if(cmOk()&&D.plan.obj!=='Mantener')CLM.setPlan('calorias',{obj:D.plan.obj,target:D.plan.target,grams:D.plan.grams,start:D.plan.start,startW:D.plan.startW});
- S.pd=null;save();toast('Plan guardado');render()}
+ const pl=D.plan,has=pl.obj!=='Mantener'&&pl.target>0&&pl.grams>0&&!!pl.start&&pl.startW>0;let msg='Plan guardado';
+ const nuevo=()=>{D.plan=d.obj==='Mantener'?{obj:'Mantener',target:0,rate:'nor',grams:0,start:TODAY,startW:o.w,gnow:0,cambios:[]}:{obj:d.obj,target:o.tg,rate:d.rate,grams:o.g,start:TODAY,startW:o.w,gnow:o.g,cambios:[]};pubPlan()};
+ if(d.obj==='Mantener'||!has)nuevo();
+ else if(d.obj!==pl.obj||Math.abs(o.tg-pl.target)>0.05){if(!confirm('Cambiaste el objetivo o la meta: esto reinicia la comparación y tu plan inicial pasa a ser este. ¿Continuar?'))return;nuevo()}
+ else if(d.rate!==pl.rate||(d.rate==='cus'&&o.g!==gramsNow())){pl.cambios=(pl.cambios||[]).concat([{f:TODAY,g:o.g,rate:d.rate}]).slice(-60);pl.rate=d.rate;pl.gnow=o.g;pubPlan();msg='Ritmo cambiado. Tu plan inicial y sus fechas no cambian.'}
+ else msg='Plan sin cambios';
+ S.pd=null;save();toast(msg);render()}
+function planReset(){const pi=planIni(),w=curW();if(!pi||!(w>0))return;const g=gramsNow();
+ if(!confirm('Reiniciar la comparación: tu peso de hoy ('+F1(w)+' kg) y el plan actual ('+F(g)+' g/sem) pasan a ser el plan inicial. Las fechas del 50 % y de la meta se calcularán desde hoy. ¿Reiniciar?'))return;
+ Object.assign(D.plan,{grams:g,start:TODAY,startW:w,gnow:g,cambios:[]});pubPlan();save();toast('Comparación reiniciada con tu plan de hoy');render()}
 /* --- Mis comidas --- */
 function mealsCard(){return `<div class="card"><div class="top"><h1>Mis comidas</h1><button class="inf" onclick="info('comidas')" aria-label="Información">i</button></div>
  <div class="sub">Activa las comidas que haces. Desactivar una no borra lo que ya registraste.</div>
@@ -698,7 +714,7 @@ const INFO={
  hist:['Historial de calorías','<p><b>Colores:</b> verde = dentro de tu meta; ámbar = sobre la meta; punto = día con una receta. Toca un día para ver su detalle.</p><p>El calendario colorea cada día: verde si quedaste dentro de tu meta y ámbar si la superaste (la meta incluye lo que gastaste en ejercicio).</p><p>Los botones cambian el gráfico: 7 días, 4 semanas (promedio por semana) o 6 meses (promedio por mes).</p>'],
  peso:['Peso','<p>Línea verde: tu peso real. Gris punteada: el plan según tu ritmo elegido. Verde punteada: hacia dónde vas a tu ritmo real de las últimas 4 semanas; la bandera marca la fecha estimada de llegada.</p><p>Es una estimación y el peso sube y baja día a día: mira la tendencia, no un día suelto.</p>'],
  med:['Cintura y cadera','<p>Van en un gráfico aparte del peso porque sus valores son muy distintos. Se comparten con Mi rutina y AyuNova.</p>'],
- plan:['Mi plan','<p>Elige si quieres bajar, mantener o subir, tu meta en kg y el ritmo semanal (como % de tu peso). El tope es 1 % por semana para bajar y 0,5 % para subir.</p><p>Con IMC bajo 25 los ritmos para bajar son más suaves. Menores de 18 años: solo “Mantener”.</p><p>Son aproximaciones, no indicaciones médicas.</p>'],
+ plan:['Mi plan','<p>Elige si quieres bajar, mantener o subir, tu meta en kg y el plan semanal (como % de tu peso). El tope es 1 % por semana para bajar y 0,5 % para subir.</p><p><b>Planes para bajar:</b> con IMC de 25 o más: Ligera 0,3 %, Normal 0,6 %, Agresiva 1 %. Con IMC bajo 25 son más suaves: 0,1 %, 0,4 % y 0,8 %. Para subir: 0,15 %, 0,25 % y 0,5 %. “Mis gramos” permite elegir los tuyos, hasta el tope.</p><p><b>Reglas:</b> con cada pesaje se recalculan tus kcal diarias y las fechas desde tu último peso. Tu <b>plan inicial</b> (fecha, peso y fechas del 50 % y la meta) queda fijo y es contra lo que se compara tu avance. Cambiar de plan es un hito: lo anterior se conserva. “Reiniciar comparación” toma tu peso de hoy y tu plan actual como nuevo plan inicial.</p><p>Menores de 18 años: solo “Mantener”. Son aproximaciones, no consejo médico.</p>'],
  comidas:['Mis comidas','<p>Activa o desactiva las comidas que haces. Por defecto: Desayuno, Almuerzo y Cena. Puedes crear otras o renombrarlas. Lo ya registrado nunca se borra.</p>'],
  aj:['Ajustes','<p>Aquí están tu plan, tus comidas, tu perfil y medidas, los respaldos, el PIN opcional y las fuentes de datos.</p>']};
 function info(t){const x=INFO[t];modal(`<h1>${x?x[0]:'Gramo a Gramo'} <small style="font-size:13px;color:var(--mut)">v${VER}</small></h1>
