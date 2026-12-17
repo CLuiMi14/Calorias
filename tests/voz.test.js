@@ -1,0 +1,22 @@
+const assert = require('assert'), G = require('../voz.js');
+const F = (name, alias, por, extra) => Object.assign({ name, alias: alias || [], por: por || 0 }, extra || {});
+const foods = G.indexar([F('Pechuga de pollo sin piel', [], 170), F('Muslo de pollo sin piel', [], 150), F('Arroz blanco', ['arroz']), F('Arroz integral'), F('Huevo', [], 50), F('Plátano', [], 120), F('Avena'), F('Aceite de oliva', [], 13.5), F('Leche descremada'),
+  F('Yoghurt Protein · Loncoleche', [], 140, { w: 0.85 }), F('Galletas Tritón Vainilla · McKay', [], 0, { w: 0.85 }), F('Salmón'), F('Brócoli'), F('Marraqueta (valores de pan francés)', ['marraqueta'], 100)]);
+const run = f => G.interpretar(f, foods);
+const top = (f, i = 0) => run(f).items[i].cand[0].food.name;
+assert.strictEqual(G.numerar('doscientos cincuenta gramos y treinta y cinco'), '250 gramos y 35');
+assert.strictEqual(G.numerar('dos huevos'), '2 huevos');
+assert.strictEqual(top('pollo sin piel'), 'Pechuga de pollo sin piel');
+let r = run('200 gramos de pollo sin piel'); assert.strictEqual(r.items[0].qty, 200); assert.strictEqual(r.items[0].unit, 'g');
+r = run('250 de pollo y 100 de arroz cocido'); assert.strictEqual(r.items.length, 2); assert.strictEqual(r.items[0].qty, 250); assert.strictEqual(r.items[1].qty, 100); assert.strictEqual(r.items[1].state, 'coc');
+assert.ok(/Arroz/.test(r.items[1].cand[0].food.name));
+r = run('dos huevos y un plátano'); assert.strictEqual(r.items.length, 2); assert.strictEqual(r.items[0].unit, 'u'); assert.strictEqual(r.items[0].qty, 2);
+assert.strictEqual(G.aGramos(2, 'u', { por: 50 }).g, 100);
+r = run('medio kilo de salmón'); assert.strictEqual(G.aGramos(r.items[0].qty, r.items[0].unit, r.items[0].cand[0].food).g, 500);
+r = run('una cucharada de aceite de oliva'); assert.strictEqual(G.aGramos(r.items[0].qty, r.items[0].unit, r.items[0].cand[0].food).g, 15);
+assert.strictEqual(top('galletas tritón vainilla'), 'Galletas Tritón Vainilla · McKay');
+assert.ok(/Loncoleche/.test(top('un yogurt protein de loncoleche')));
+r = run('agrega 2 huevos al desayuno'); assert.strictEqual(r.items[0].qty, 2);
+r = run('un completo italiano'); assert.strictEqual(r.items.length, 0); assert.strictEqual(r.noEntendidos.length, 1);
+r = run('arroz'); assert.strictEqual(r.items[0].qty, null);
+console.log('voz: ok');
