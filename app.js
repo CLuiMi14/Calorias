@@ -569,7 +569,7 @@ function histPeso(){
   if(eta&&sl!=null){const xe=Math.min(x1,eo);ser.push({pts:[{x:0,y:cur},{x:xe,y:cur+sl*xe}],c:'#4f8f6c',w:2.5,dash:'2 4'});ys.push(cur+sl*xe)}}
  let y0=Math.min(...ys)-0.6,y1=Math.max(...ys)+0.6;if(y1-y0<2){const mid=(y0+y1)/2;y0=mid-1;y1=mid+1}
  const svg=chart({x0,x1,y0,y1,series:ser,hl,flags:eta&&eo<=x1?[{x:eo,y:pl.target,t:fmtD(eta)}]:[],aria:'Peso en el tiempo'});
- const ritmo=sl!=null?(sl<0?'−':'+')+F1(Math.abs(sl*7))+' kg/sem':'—';
+ const ritmo=sl!=null?(sl<0?'−':'+')+F1(Math.abs(sl*7))+' kg':'—';
  let etaCard='',motiv='';
  if(has){
   if(eta){const dif=po!=null?Math.round((dOff(end)-eo)/7):0;etaCard=`<div class="card dark"><div class="sm2">📅 Llegada estimada a ${F1(pl.target)} kg, a tu ritmo real</div><div class="bigd">${fmtL(eta)}</div><div class="sm2">${dif>0?dif+' semana'+(dif>1?'s':'')+' antes de tu plazo':dif<0?(-dif)+' semana'+(dif<-1?'s':'')+' después de tu plazo':'justo en tu plazo'} (${fmtL(end)})</div></div>`}
@@ -579,10 +579,10 @@ function histPeso(){
    :ahead>0?`<div class="card ok"><div class="bigm">Vas ${F1(Math.abs(diff))} kg adelante 👏</div><div class="m2">Según tu plan, hoy deberías pesar ${F1(exp)} kg. ¡Sigue así!</div></div>`
    :`<div class="card ok"><div class="bigm">Vas ${F1(Math.abs(diff))} kg atrás, y se puede 💪</div><div class="m2">Según tu plan, hoy deberías pesar ${F1(exp)} kg. Un día a la vez: los registros constantes marcan la diferencia.</div></div>`}
  else motiv=`<div class="card ok"><div class="bigm">Define tu plan 🎯</div><div class="m2">Con una meta y un ritmo verás tu línea de tendencia y la fecha estimada de llegada.</div></div>`;
- return `<div class="kp"><div>Actual<b>${F1(cur)} kg</b></div><div>Meta<b>${has?F1(pl.target)+' kg':'—'}</b></div><div>Ritmo real<b>${ritmo}</b></div></div>
+ return `<div class="kp"><div>Actual<b>${F1(cur)} kg</b></div><div>Meta<b>${has?F1(pl.target)+' kg':'—'}</b></div><div>Ritmo real x sem<b>${ritmo}</b></div></div>
  ${cmOk()&&window.CLG?`<div class="card">${CLG.html('calorias')}</div>`:`${rangeBtns(S.pr,'setPr',PR_LIST)}
  <div class="card">${svg}<div class="leg"><b style="color:#2f6b4f">━</b> Peso real ${has?'&nbsp; <b style="color:#7a8f84">┅</b> Plan &nbsp; <b style="color:#4f8f6c">┈</b> A tu ritmo real':''}</div></div>
- ${etaCard}`}${motiv}
+ ${etaCard}${motiv}`}
  ${has?`<div class="card"><div class="sub">Objetivo: ${pl.obj==='Bajar'?'bajar':'subir'} ${F1(pl.startW)} → ${F1(pl.target)} kg · hasta ${fmtL(end)} · ${F(pl.grams)} g por semana</div></div>`:''}
  <div class="stick"><div class="flex"><button class="btn sec" style="flex:1;margin:0" onclick="goPlan()">Mi plan</button><button class="btn" style="flex:1;margin:0" onclick="pesoModal()">＋ Registrar peso</button></div></div>`}
 function pesoModal(){modal(`<h1>Registrar peso</h1><div class="sub">Se guarda con la fecha de hoy y se comparte con Mi rutina y AyuNova.</div><h2>Peso (kg)</h2><input id="wp" type="text" inputmode="decimal" placeholder="${esc(curW()?F1(curW()):'')}"><div class="mfoot"><button class="btn sec" onclick="closeModal()">Cancelar</button><button class="btn" onclick="pesoSave()">Aceptar</button></div>`)}
