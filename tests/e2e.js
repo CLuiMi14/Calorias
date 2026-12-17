@@ -84,5 +84,12 @@ const { chromium } = require('playwright'); const assert = require('assert');
   q = await p.evaluate(() => ({ s: D.plan.start, w: D.plan.startW, c: D.plan.cambios.length }));
   assert.strictEqual(q.w, 95); assert.strictEqual(q.c, 0);
   assert.ok(await p.evaluate(() => /Plan inicial/.test(document.getElementById('plan').innerText)));
+  // 9. Dictado: frase -> alimentos reales de la base -> agregar a la comida
+  await p.evaluate(() => { D.entries = []; S.tab = 'hoy'; S.date = TODAY; render(); openAdd('Almuerzo'); voz(); document.getElementById('vzt').value = '250 de pollo sin piel y 100 de arroz cocido y un completo italiano'; vozRun(); });
+  const vz = await p.evaluate(() => ({ n: S.vz.items.length, no: S.vz.no.length, a: S.vz.items[0].cands[0].food.name, g: [Math.round(vozCalc(S.vz.items[0]).g), Math.round(vozCalc(S.vz.items[1]).g)], st: S.vz.items[1].state }));
+  assert.strictEqual(vz.n, 2); assert.strictEqual(vz.no, 1); assert.ok(/pollo/i.test(vz.a)); assert.deepStrictEqual(vz.g, [250, 100]);
+  await p.evaluate(() => vozAdd());
+  const ev = await p.evaluate(() => D.entries.map(e => [e.meal, Math.round(e.g)]));
+  assert.deepStrictEqual(ev, [['Almuerzo', 250], ['Almuerzo', 100]]);
   assert.deepStrictEqual(errs, []); console.log('e2e ok'); await b.close();
 })().catch(e => { console.error(e); process.exit(1); });

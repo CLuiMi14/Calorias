@@ -235,7 +235,7 @@ function sheetRows(a){const q=norm(a.q),sec=(t,ks)=>ks.length?`<div class="sec">
  if(r.code)return h+cr;
  return h||'<div style="cursor:default"><small>Sin resultados. Prueba otra palabra o crea tu propio alimento en Recetas.</small></div>'}
 function sheetList(a){return `<div class="top"><h1>Agregar a ${esc(a.meal)}</h1><button class="inf" onclick="info('add')" aria-label="Información">i</button></div>
- <div class="srow"><input id="sq" type="search" placeholder="Buscar alimento…" value="${esc(a.q)}" oninput="sSearch(this.value)" autocomplete="off"><button class="sqb" onclick="scan()" aria-label="Escanear código de barras">${BC}</button></div>
+ <div class="srow"><input id="sq" type="search" placeholder="Buscar alimento…" value="${esc(a.q)}" oninput="sSearch(this.value)" autocomplete="off"><button class="sqb" onclick="scan()" aria-label="Escanear código de barras">${BC}</button><button class="sqb" onclick="voz()" aria-label="Dictar alimentos">🎙</button></div>
  <div class="chips"><span class="ch ${a.tab==='todos'?'on':''}" onclick="sTab('todos')">Todos</span><span class="ch ${a.tab==='mis'?'on':''}" onclick="sTab('mis')">Mis recetas</span></div>
  <div class="sres" id="sres">${sheetRows(a)}</div>
  <div class="mfoot"><button class="btn sec" onclick="closeSheet()">Cancelar</button></div>`}
@@ -394,6 +394,77 @@ async function scan(){
   const det=new BarcodeDetector({formats:['ean_13','ean_8','upc_a','upc_e']});_scanOn=true;
   const loop=async()=>{if(!_scanOn)return;try{const r=await det.detect(v);if(r.length){const c=r[0].rawValue;stopScan();closeModal();handleCode(c);return}}catch(e){}setTimeout(loop,250)};loop()
  }catch(e){const t=document.getElementById('scs');if(t)t.textContent='No pude usar la cámara (¿diste el permiso?). Escribe el código abajo.'}}
+
+/* ===== Dictado de alimentos (Web Speech del navegador + voz.js) ===== */
+const VOZ_POR={'Huevo':50,'Plátano':120,'Manzana':180,'Naranja':150,'Mandarina':90,'Pera':170,'Durazno':150,'Kiwi':75,'Yogur natural':125,'Yogur natural descremado':125,'Marraqueta (valores de pan francés)':100,'Pan francés':100,'Palta (aguacate)':150,'Tomate':120,'Zanahoria':70,'Papa':150,'Pan blanco':30,'Pan integral':30,'Jamón cocido':20,'Galletas de soda':8,'Pechuga de pollo sin piel':170,'Salchicha de vacuno':50,'Camote':130,'Cebolla':110};
+let _vf=null,_vr=null;
+function vozFoods(){const n=DB.off.length+D.mine.length;if(_vf&&_vf.n===n)return _vf.l;const l=[];
+ DB.cur.forEach((a,i)=>{let por=VOZ_POR[a[0]]||0;if(!por)for(const s of a[2])for(const m of(s[6]||[]))if(!por&&!/cup|oz|tbsp|tsp/i.test(m[0])&&m[1]<700)por=m[1];l.push({key:'c:'+i,name:a[0],alias:a[1]||[],por})});
+ D.mine.forEach(a=>l.push({key:'m:'+a.id,name:a.name,alias:[],por:a.por||0,mine:1,w:1.05}));
+ DB.off.forEach((a,i)=>l.push({key:'o:'+i,name:a[1]+(a[2]&&!a[1].toLowerCase().includes(a[2].toLowerCase())?' · '+a[2]:''),alias:[],por:a[8]||0,w:.85}));
+ _vf={n,l:GGVoz.indexar(l)};return _vf.l}
+function voz(){if(!S.ad)return;S.vz={items:[],no:[],txt:'',on:false};stopScan();vozDraw(true)}
+function vozDraw(full){const z=S.vz;if(!z)return;
+ const SR=window.SpeechRecognition||window.webkitSpeechRecognition,meal=S.ad?S.ad.meal:'';
+ if(full){modal(`<div class="top"><h1>Dictar a ${esc(meal)}</h1><button class="inf" onclick="info('voz')" aria-label="Información">i</button></div>
+ <div class="vzm"><button id="vzmic" class="vzb" onclick="vozMic()" ${SR?'':'disabled'} aria-label="Hablar">🎙</button><div style="flex:1"><div class="sub" id="vzst">${SR?'Toca el micrófono y habla.':'Este navegador no dicta: escribe la frase o usa el micrófono del teclado.'}</div><textarea id="vzt" rows="2" placeholder="Ej.: 200 gramos de pollo sin piel y 100 de arroz cocido" oninput="S.vz.txt=this.value">${esc(z.txt)}</textarea></div></div>
+ <div class="mfoot inl" style="margin-top:6px"><button class="btn sec" onclick="vozBack()">Atrás</button><button class="btn" onclick="vozRun()">Interpretar</button></div>
+ <div id="vzr"></div><div class="tag" style="margin-top:8px">El dictado usa el servicio de voz de tu navegador (Chrome envía el audio a Google) y necesita internet.</div>`)}
+ vozList()}
+function vozList(){const z=S.vz,el=document.getElementById('vzr');if(!el)return;let h='';
+ if(z.items.length){h+=`<div class="vzres"><b>Entendí ${z.items.length}</b><div class="tag">Revisa y ajusta antes de agregar.</div>`;
+  z.items.forEach((it,i)=>{const c=vozCalc(it),f=c.food;
+   h+=`<div class="vzi"><div class="vzn">${esc(f.name)}${it.sure?' ✔':' <small>(revisa)</small>'}</div>
+   <div class="gr" style="margin:4px 0"><input type="number" inputmode="decimal" step="any" value="${it.qty==null?'':it.qty}" placeholder="?" oninput="vozQty(${i},this.value)" style="width:96px"><select onchange="vozMode(${i},this.value)"><option value="g" ${it.mode==='g'?'selected':''}>gramos</option>${f.por>0?`<option value="u" ${it.mode==='u'?'selected':''}>unidades (1 = ${F1(f.por)} g)</option>`:''}</select></div>
+   ${f.st.length>1?`<div class="tag">Estado: <select onchange="vozSt(${i},this.value)">${f.st.map((s,k)=>`<option value="${k}" ${k===it.state?'selected':''}>${esc(s.l||'')}</option>`).join('')}</select></div>`:''}
+   <div><b id="vk${i}">${F(c.k)} kcal</b> <small id="vm${i}">· ${F1(c.g)} g · P ${F1(c.p)} · C ${F1(c.c)} · G ${F1(c.fa)}</small></div>${it.note?`<div class="tag">${esc(it.note)}</div>`:''}
+   <div class="chips"><span class="ch" onclick="vozOpen(${i})">Otras opciones ${it.open?'▴':'▾'}</span><span class="ch" onclick="vozDel(${i})">Quitar</span></div>
+   ${it.open?`<div style="margin-top:4px">${it.cands.map((cd,k)=>`<label class="vzo"><input type="radio" name="vo${i}" ${k===it.sel?'checked':''} onchange="vozPick(${i},${k})"> ${esc(cd.food.name)} <small>${Math.round(cd.score*100)}%</small></label>`).join('')}<input type="text" placeholder="Buscar otro alimento…" oninput="vozFind(${i},this.value)"><div id="vf${i}"></div></div>`:''}</div>`});
+  h+=`<div class="vzt"><span>Total</span><b id="vzk">${F(z.items.reduce((a,it)=>a+vozCalc(it).k,0))} kcal</b></div></div>`;
+  h+=`<div class="mfoot inl" style="margin-top:8px"><button class="btn" onclick="vozAdd()">Agregar a ${esc(S.ad.meal)}</button></div>`}
+ if(z.no.length){h+=`<div class="vzres"><b>No entendí ${z.no.length}</b><div class="tag">Busca el alimento a mano o corrige la frase.</div>${z.no.map((n,i)=>`<div class="vzi"><div class="vzn">“${esc(n.texto)}”</div><input type="text" placeholder="Buscar alimento…" oninput="vozFindNo(${i},this.value)"><div id="vn${i}"></div></div>`).join('')}</div>`}
+ else if(!z.items.length&&z.ran)h+='<div class="sub" style="margin-top:8px">No encontré alimentos en esa frase.</div>';
+ el.innerHTML=h}
+function vozStIdx(f,p){if(p==='coc'){const i=f.st.findIndex(s=>/coc/i.test(s.l||''));if(i>=0)return i}if(p==='cru'){const i=f.st.findIndex(s=>/cru/i.test(s.l||''));if(i>=0)return i}return 0}
+function vozMk(cands,raw,qty,unit,state,sure){const c0=cands[0].food,f=getFood(c0.key);if(!f)return null;
+ const conv=GGVoz.aGramos(qty,unit,c0);let mode,q,note='';
+ if(qty==null){if(c0.por>0){mode='u';q=1;note='Sin cantidad: puse 1 porción/unidad.'}else{mode='g';q=100;note='Sin cantidad: puse 100 g.'}}
+ else if(unit==='u'||unit==='p'){if(c0.por>0){mode='u';q=qty}else{mode='g';q=null;note='No sé cuánto pesa una unidad: escribe los gramos.'}}
+ else{mode='g';q=conv&&conv.g!=null?conv.g:null;note=(conv&&conv.nota)||''}
+ return{raw,cands,sel:0,mode,qty:q,note,state:vozStIdx(f,state),sure,open:false}}
+function vozRun(){const z=S.vz;if(!z)return;const t=document.getElementById('vzt');if(t)z.txt=t.value;
+ const r=GGVoz.interpretar(z.txt,vozFoods());z.ran=true;
+ z.items=r.items.map(it=>vozMk(it.cand,it.raw,it.qty,it.unit,it.state,it.sure)).filter(Boolean);
+ z.no=r.noEntendidos.map(n=>({texto:n.texto,motivo:n.motivo}));vozList()}
+function vozCalc(it){const c=it.cands[it.sel].food,f=getFood(c.key),st=f.st[Math.min(it.state,f.st.length-1)],g=it.mode==='u'?(it.qty||0)*(c.por||0):(it.qty||0),x=per(st,g);return{food:f,por:c.por,g,...x}}
+function vozUpd(i){const c=vozCalc(S.vz.items[i]),a=document.getElementById('vk'+i),b=document.getElementById('vm'+i),t=document.getElementById('vzk');
+ if(a)a.textContent=F(c.k)+' kcal';if(b)b.textContent='· '+F1(c.g)+' g · P '+F1(c.p)+' · C '+F1(c.c)+' · G '+F1(c.fa);if(t)t.textContent=F(S.vz.items.reduce((s,it)=>s+vozCalc(it).k,0))+' kcal'}
+function vozQty(i,v){const x=parseFloat(String(v).replace(',','.'));S.vz.items[i].qty=isFinite(x)?x:null;vozUpd(i)}
+function vozMode(i,m){const it=S.vz.items[i],c=vozCalc(it),por=it.cands[it.sel].food.por;if(m==='u'&&por>0)it.qty=Math.round(c.g/por*4)/4||1;else if(m==='g')it.qty=Math.round(c.g*10)/10||null;it.mode=m;vozList()}
+function vozSt(i,k){S.vz.items[i].state=+k;vozList()}
+function vozOpen(i){S.vz.items[i].open=!S.vz.items[i].open;vozList()}
+function vozDel(i){S.vz.items.splice(i,1);vozList()}
+function vozPick(i,k){const it=S.vz.items[i];it.sel=k;const c=it.cands[k].food;it.state=Math.min(it.state,getFood(c.key).st.length-1);if(it.mode==='u'&&!(c.por>0))it.mode='g';vozList()}
+function vozSearch(q){const t=GGVoz.norm(q).split(' ').filter(Boolean);return t.length?vozFoods().filter(f=>{const n=GGVoz.norm(f.name);return t.every(x=>n.includes(x))}).slice(0,6):[]}
+function vozFind(i,v){const e=document.getElementById('vf'+i);if(e)e.innerHTML=vozSearch(v).map(f=>`<span class="ch" onclick="vozUse(${i},'${f.key}')">${esc(f.name)}</span>`).join('')}
+function vozUse(i,key){const f=vozFoods().find(x=>x.key===key),it=S.vz.items[i];if(!f)return;it.cands.unshift({food:f,score:1});it.sel=0;it.state=0;it.open=false;if(it.mode==='u'&&!(f.por>0))it.mode='g';vozList()}
+function vozFindNo(i,v){const e=document.getElementById('vn'+i);if(e)e.innerHTML=vozSearch(v).map(f=>`<span class="ch" onclick="vozNo(${i},'${f.key}')">${esc(f.name)}</span>`).join('')}
+function vozNo(i,key){const f=vozFoods().find(x=>x.key===key);if(!f)return;const n=S.vz.no.splice(i,1)[0],it=vozMk([{food:f,score:1}],n.texto,null,null,null,true);if(it)S.vz.items.push(it);vozList()}
+function vozAdd(){const z=S.vz;if(!z||!z.items.length)return;let n=0;
+ for(const it of z.items){const c=vozCalc(it);if(!(c.g>0)){toast('Falta la cantidad de '+c.food.name);return}}
+ for(const it of z.items){const c=vozCalc(it),f=c.food,st=f.st[Math.min(it.state,f.st.length-1)],x=per(st,c.g);
+  D.entries.push({id:nid(),date:S.date,meal:S.ad.meal,name:stName(f,Math.min(it.state,f.st.length-1)),desc:F1(c.g)+' g'+(it.mode==='u'&&c.por>0?' · '+F2(c.g/c.por)+' porc.':''),g:c.g,per:{k:st.k,p:st.p,c:st.c,fa:st.fa,fi:st.fi||0},...x});pushRecent(f.key);n++}
+ save();toast(n+(n===1?' alimento agregado':' alimentos agregados')+' a '+S.ad.meal);vozStop();S.vz=null;closeSheet();render()}
+function vozBack(){vozStop();S.vz=null;renderSheet()}
+function vozStop(){try{if(_vr)_vr.stop()}catch(e){}_vr=null}
+function vozMic(){const SR=window.SpeechRecognition||window.webkitSpeechRecognition,b=document.getElementById('vzmic'),st=document.getElementById('vzst'),t=document.getElementById('vzt');if(!SR)return;
+ if(_vr){vozStop();return}
+ const r=new SR();r.lang='es-CL';r.interimResults=true;r.continuous=false;_vr=r;let fin='';
+ r.onstart=()=>{if(b)b.classList.add('on');if(st)st.textContent='Escuchando… habla ahora.'};
+ r.onresult=ev=>{let tmp='';for(let i=ev.resultIndex;i<ev.results.length;i++){if(ev.results[i].isFinal)fin+=ev.results[i][0].transcript+' ';else tmp+=ev.results[i][0].transcript}if(t){t.value=(fin+tmp).trim();if(S.vz)S.vz.txt=t.value}};
+ r.onerror=ev=>{if(st)st.textContent=ev.error==='not-allowed'||ev.error==='service-not-allowed'?'No diste permiso al micrófono. Puedes escribir la frase.':ev.error==='no-speech'?'No te escuché. Toca el micrófono e inténtalo de nuevo.':ev.error==='network'?'Sin internet: el dictado la necesita. Escribe la frase.':'No pude dictar ('+ev.error+'). Escribe la frase.'};
+ r.onend=()=>{_vr=null;if(b)b.classList.remove('on');if(t&&t.value.trim()){if(S.vz)S.vz.txt=t.value;vozRun()}};
+ try{r.start()}catch(e){_vr=null}}
 async function handleCode(raw){const c=String(raw).replace(/\D/g,'');if(c.length<6){toast('Código no válido');return}
  const cands=[c];if(c.length===12)cands.push('0'+c);if(c.length===13&&c[0]==='0')cands.push(c.slice(1));
  const m=D.mine.find(a=>a.code&&cands.includes(a.code));if(m)return PICK('m:'+m.id);
@@ -708,6 +779,7 @@ function fuentesCard(){
 /* ===== Información (botón i) ===== */
 const INFO={
  hoy:['Hoy','<p><b>Resumen:</b> kcal restantes = meta + calorías gastadas (de Mi rutina) − consumidas. Las barras finas muestran proteína, carbohidratos y grasa.</p><p><b>Comidas:</b> toca <b>+</b> en cada comida para agregar alimentos. Las comidas se activan, crean o renombran en Ajustes ▸ Mis comidas.</p><p><b>Alimentos:</b> toca uno para ver gramos, kcal y macros. Mantén presionado para copiar, editar o eliminar. “Seleccionar” permite copiar o eliminar varios; al eliminar puedes deshacer unos segundos.</p><p>Una comida activa sin alimentos se ve vacía. Desactivar una comida nunca borra lo ya registrado.</p>'],
+voz:['Dictar alimentos','<p>Toca 🎙 y di, por ejemplo: <b>“200 gramos de pollo sin piel”</b>, <b>“250 de pollo y 100 de arroz cocido”</b> o <b>“dos huevos y un plátano”</b>. También sirve decir solo el alimento.</p><p>Revisa lo entendido: puedes cambiar gramos, unidades, crudo/cocido y elegir “Otras opciones”. Lo que no entienda queda aparte para buscarlo a mano.</p><p>El dictado usa el servicio de voz del navegador (Chrome envía el audio a Google) y necesita internet. Si no funciona, escribe la frase.</p>'],
  add:['Agregar alimento','<p>Se muestran tus 8 alimentos más recientes y, abajo, tus recetas. Al escribir se busca en toda la guía de alimentos.</p><p>El botón de barras escanea un producto. “Mis recetas” muestra tus recetas y alimentos propios; ahí puedes elegir una receta e indicar porciones (por ejemplo 0,25).</p><p>Por defecto los pesos son en crudo; cámbialo a cocido si así lo pesaste.</p>'],
  rec:['Recetas','<p><b>Nueva receta:</b> varios ingredientes con sus gramos (por defecto crudos). Suma las calorías de <b>toda</b> la olla y luego comes por porciones, por ejemplo 0,25.</p><p><b>Nuevo alimento propio:</b> un solo producto con sus valores por 100 g (por ejemplo, tu yogur favorito). Lo encuentras rápido sin buscarlo entre miles.</p><p>Toca una receta para ver sus ingredientes (gramos, kcal y macros). Ahí puedes Editar, Duplicar o Borrar.</p><p>Si editas una receta o un alimento, lo ya registrado no cambia: cada registro guarda una “foto” de sus calorías.</p>'],
  recEd:['Armar o editar una receta','<p>Busca un ingrediente (o escanéalo), indica los gramos y agrégalo. Puedes cambiar gramos, crudo/cocido o quitarlo cuando quieras.</p><p>Al guardar con el mismo nombre, lo nuevo vale solo hacia adelante. “Guardar como receta nueva” crea una versión aparte.</p>'],
