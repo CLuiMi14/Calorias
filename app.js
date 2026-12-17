@@ -24,7 +24,7 @@ function cleanData(j){
  if(!j||typeof j!=='object'||Array.isArray(j))throw new Error('datos');
  const arr=v=>Array.isArray(v)?v:[],ob=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:{};
  const P=ob(j.profile),PL=ob(j.plan);
- const o={profile:{sex:P.sex==='F'?'F':'M',age:nm(P.age),h:nm(P.h),w:nm(P.w),act:nm(P.act,1.375),src:tx(P.src,80)},
+ const o={profile:{sex:['M','F','N','P'].includes(P.sex)?P.sex:'M',nac:RE_DATE.test(P.nac||'')?P.nac:'',age:nm(P.age),h:nm(P.h),w:nm(P.w),act:nm(P.act,1.375),src:tx(P.src,80)},
   plan:{obj:OBJ.includes(PL.obj)?PL.obj:(OBJ.includes(j.goal)?j.goal:'Mantener'),target:nm(PL.target),rate:['lig','nor','agr','cus'].includes(PL.rate)?PL.rate:'nor',grams:nm(PL.grams),start:RE_DATE.test(PL.start)?PL.start:'',startW:nm(PL.startW)},
   meals:[],entries:[],recipes:[],mine:[],favs:[],recents:[],lastBackup:nm(j.lastBackup),seenIntro:!!j.seenIntro,nid:1};
  let mx=0;const id=v=>{v=Math.trunc(nm(v));if(v>mx)mx=v;return v};
@@ -52,7 +52,7 @@ const norm=s=>(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').repl
 const MSEC=864e5;
 
 /* ===== Estado persistente ===== */
-let D={profile:{sex:'M',age:0,h:0,w:0,act:1.375,src:''},plan:{obj:'Mantener',target:0,rate:'nor',grams:0,start:'',startW:0},meals:defMeals(),entries:[],recipes:[],mine:[],favs:[],recents:[],lastBackup:0,seenIntro:false,nid:10};
+let D={profile:{sex:'M',nac:'',age:0,h:0,w:0,act:1.375,src:''},plan:{obj:'Mantener',target:0,rate:'nor',grams:0,start:'',startW:0},meals:defMeals(),entries:[],recipes:[],mine:[],favs:[],recents:[],lastBackup:0,seenIntro:false,nid:10};
 let _bad=false;
 try{const raw=localStorage.getItem(KEY);if(raw){let j=null;try{j=JSON.parse(raw)}catch(e){}
  if(j){try{D=cleanData(j)}catch(e){j=null}}
@@ -123,7 +123,7 @@ const dayEntries=d=>D.entries.filter(e=>e.date===d);
 const dayTot=d=>dayEntries(d).reduce((a,e)=>({k:a.k+e.k,p:a.p+e.p,c:a.c+e.c,fa:a.fa+e.fa,fi:a.fi+(e.fi||0)}),{k:0,p:0,c:0,fa:0,fi:0});
 const r10=x=>Math.round(x/10)*10;
 function tdeeInfo(){const P=D.profile;if(!(P.age>=18)||!P.h||!P.w)return null;
- const bmr=10*P.w+6.25*P.h-5*P.age+(P.sex==='M'?5:-161);return{bmr,tdee:bmr*P.act,floor:P.sex==='M'?1500:1200}}
+ const bmr=10*P.w+6.25*P.h-5*P.age+(P.sex==='M'?5:P.sex==='F'?-161:-78);return{bmr,tdee:bmr*P.act,floor:P.sex==='M'?1500:1200}} // N/P: punto medio entre hombre y mujer, piso 1.200
 function goalsCalc(){const t=tdeeInfo();if(!t)return null;const pl=D.plan;let kcal,limited=false;
  if(pl.obj==='Mantener')kcal=r10(t.tdee);
  else if(pl.grams>0){const r=GG.dailyGoal(t.tdee,pl.obj,pl.grams,t.floor);kcal=r.kcal;limited=r.limited}
@@ -353,10 +353,6 @@ async function handleCode(raw){const c=String(raw).replace(/\D/g,'');if(c.length
  const off='https://world.openfoodfacts.org/cgi/product.pl?type=search_or_add&code='+encodeURIComponent(c);
  modal(`<h1>No lo encontré</h1><p class="sub" style="margin:8px 0">${exists?'El código '+esc(c)+' existe en Open Food Facts, pero sin calorías cargadas.':'El código '+esc(c)+' no está en la base'+(navigator.onLine?' ni en Open Food Facts':' y no hay internet para buscarlo en línea')+'.'} Puedes crearlo ahora con los datos de la etiqueta: la app lo recordará con su código.</p><button class="btn" onclick="closeModal();newFood('${c}')">Crear alimento propio</button><a class="btn o" style="display:block;text-align:center;text-decoration:none" href="${off}" target="_blank" rel="noopener">Ayudar: agregarlo a Open Food Facts</a><div class="tag" style="margin-top:6px">Se abre el sitio de Open Food Facts; necesitas una cuenta gratuita ahí. Así el producto queda disponible para todos.</div><button class="btn d" onclick="closeModal()">Cerrar</button>`)}
 
-function fromAyu(){let j=null;try{j=JSON.parse(localStorage.getItem('ayunova:data')||'null')}catch(e){}
- if(!j){toast('No encontré datos de AyuNova en este teléfono. Escribe la edad a mano.');return}
- const P=D.profile;if(!(j.profile&&j.profile.edad>0)){toast('AyuNova no tiene la edad guardada todavía.');return}
- P.age=j.profile.edad;P.src='AyuNova: edad';save();toast('Edad traída de AyuNova');render()}
 /* ===== Medidas compartidas con Mi rutina y AyuNova (medidas.js) ===== */
 const CMN={mirutina:'Mi rutina',ayunova:'AyuNova',calorias:'Calorías'};
 const cmOk=()=>!!(window.CLM&&CLM.available());
@@ -364,10 +360,17 @@ const fd=f=>new Date(f+'T12:00').toLocaleDateString('es-CL',{day:'numeric',month
 function cmPull(){if(!cmOk())return false;const u=CLM.ultimo(),P=D.profile;let ch=false;
  if(u.peso&&P.w!==u.peso.v){P.w=u.peso.v;ch=true}
  const e=CLM.estatura();if(e!=null&&P.h!==e){P.h=e;ch=true}
+ const pe=CLM.persona(),sx={H:'M',M:'F',N:'N',P:'P'}; // fecha de nacimiento y sexo compartidos; la edad se calcula cada vez
+ if(pe.nac){if(P.nac!==pe.nac){P.nac=pe.nac;ch=true}if(P.age!==pe.edad){P.age=pe.edad;ch=true}}
+ if(pe.sexo&&sx[pe.sexo]&&P.sex!==sx[pe.sexo]){P.sex=sx[pe.sexo];ch=true}
+ const cp=CLM.plan(),pl=D.plan; // el plan y su inicio (editable) vienen de la memoria compartida
+ if(cp&&(pl.start!==cp.start||pl.startW!==cp.startW||pl.target!==cp.target||pl.obj!==cp.obj||pl.grams!==cp.grams)){Object.assign(pl,{obj:cp.obj,target:cp.target,grams:cp.grams,start:cp.start,startW:cp.startW});ch=true}
  if(ch){P.src='';save()}return ch}
 function cmRefresh(){const a=document.activeElement;if(S.tab==='perfil'&&!(a&&a.tagName==='INPUT'))render()}
 function cmSync(){if(!cmOk())return;const P=D.profile;CLM.copiaUnica('calorias',{w:P.w,h:P.h});
  const recs=!CLM.ultimo().peso&&P.w?[{f:iso(new Date()),peso:P.w}]:[]; // un peso suelto sin fecha solo se usa si no hay ninguno compartido
+ const toC={M:'H',F:'M',N:'N',P:'P'};CLM.importarPersona('calorias',P.nac||null,P.nac?toC[P.sex]:null);
+ const pl0=D.plan;if(pl0&&pl0.obj!=='Mantener'&&pl0.start&&pl0.startW>0)CLM.importarPlan('calorias',{obj:pl0.obj,target:pl0.target,grams:pl0.grams,start:pl0.start,startW:pl0.startW});
  const r=CLM.importar('calorias',recs,P.h||null);let t='';
  if(r&&r.est)t='Estatura distinta en otra app ('+F1(r.est.otro)+' cm). Quedó '+F1(r.est.quedo)+' cm.';
  const ch=cmPull();CLM.marcar('calorias');if(t)toast(t);if(ch||t)cmRefresh()}
@@ -523,9 +526,9 @@ function histPeso(){
    :`<div class="card ok"><div class="bigm">Vas ${F1(Math.abs(diff))} kg atrás, y se puede 💪</div><div class="m2">Según tu plan, hoy deberías pesar ${F1(exp)} kg. Un día a la vez: los registros constantes marcan la diferencia.</div></div>`}
  else motiv=`<div class="card ok"><div class="bigm">Define tu plan 🎯</div><div class="m2">Con una meta y un ritmo verás tu línea de tendencia y la fecha estimada de llegada.</div></div>`;
  return `<div class="kp"><div>Actual<b>${F1(cur)} kg</b></div><div>Meta<b>${has?F1(pl.target)+' kg':'—'}</b></div><div>Ritmo real<b>${ritmo}</b></div></div>
- ${rangeBtns(S.pr,'setPr',PR_LIST)}
+ ${cmOk()&&window.CLG?`<div class="card">${CLG.html('calorias')}</div>`:`${rangeBtns(S.pr,'setPr',PR_LIST)}
  <div class="card">${svg}<div class="leg"><b style="color:#2f6b4f">━</b> Peso real ${has?'&nbsp; <b style="color:#7a8f84">┅</b> Plan &nbsp; <b style="color:#4f8f6c">┈</b> A tu ritmo real':''}</div></div>
- ${etaCard}${motiv}
+ ${etaCard}`}${motiv}
  ${has?`<div class="card"><div class="sub">Objetivo: ${pl.obj==='Bajar'?'bajar':'subir'} ${F1(pl.startW)} → ${F1(pl.target)} kg · hasta ${fmtL(end)} · ${F(pl.grams)} g por semana</div></div>`:''}
  <div class="stick"><div class="flex"><button class="btn sec" style="flex:1;margin:0" onclick="goPlan()">Mi plan</button><button class="btn" style="flex:1;margin:0" onclick="pesoModal()">＋ Registrar peso</button></div></div>`}
 function pesoModal(){modal(`<h1>Registrar peso</h1><div class="sub">Se guarda con la fecha de hoy y se comparte con Mi rutina y AyuNova.</div><h2>Peso (kg)</h2><input id="wp" type="text" inputmode="decimal" placeholder="${esc(curW()?F1(curW()):'')}"><div class="mfoot"><button class="btn sec" onclick="closeModal()">Cancelar</button><button class="btn" onclick="pesoSave()">Aceptar</button></div>`)}
@@ -547,15 +550,21 @@ function histMed(){
 function medModal(){modal(`<h1>Registrar medidas</h1>${medForm(cmOk()?CLM.ultimo():null)}<button class="btn sec" onclick="closeModal()">Cancelar</button>`)}
 
 /* ===== AJUSTES ===== */
-function pset(k,v){const P=D.profile;P[k]=(k==='sex')?v:(+v||0);if(k==='w'||k==='h'||k==='age')P.src='';save();updPerfil();updPlan()}
+function pset(k,v){const P=D.profile;P[k]=(k==='sex')?v:(+v||0);if(k==='w'||k==='h')P.src='';
+ if(k==='sex'&&cmOk())CLM.setPersona('calorias',{sexo:{M:'H',F:'M',N:'N',P:'P'}[v]});
+ save();updPerfil();updPlan()}
+function nacSet(v){const P=D.profile;if(!v)return;const e=cmOk()?CLM.edadDe(v):null;if(e==null){toast('Esa fecha de nacimiento no sirve.');return}
+ P.nac=v;P.age=e;P.src='';if(cmOk())CLM.setPersona('calorias',{nac:v});save();const el=document.getElementById('edadro');if(el)el.textContent=e+' años 🔒';updPerfil();updPlan()}
 function updPerfil(){const t=tdeeInfo(),P=D.profile,el=document.getElementById('pres');if(!el)return;
  if(!t){el.innerHTML=P.age>0&&P.age<18?'<b>Perfil de menor de edad.</b><div class="sub" style="margin-top:4px">La app solo registra lo que se come, sin meta de calorías ni objetivo de bajar o subir de peso. Si hay dudas sobre la alimentación, conviene consultar a un pediatra o nutricionista.</div>':'<div class="sub">Completa edad (18 o más), estatura y peso para calcular tu meta.</div>';return}
  const g=goalsCalc();
  el.innerHTML=`<div class="sub">Metabolismo basal (Mifflin-St Jeor): <b>${F(t.bmr)} kcal</b> · Gasto diario estimado: <b>${F(t.tdee)} kcal</b></div><div class="sub" style="margin-top:4px">Tu meta diaria hoy: <b>${F(g.kcal)} kcal</b> (${esc(D.plan.obj)}). Los macros se reparten 20 % proteína, 50 % carbohidratos y 30 % grasa. Son estimaciones, no indicaciones médicas.</div>`}
 function perfilCard(){const P=D.profile;return `<div class="card"><h1>Mi perfil</h1><div class="sub">Con esto se calcula tu meta diaria. Se guarda solo en este teléfono.</div>
- <button class="btn o" onclick="fromAyu()">Traer edad desde AyuNova</button>${P.src?`<div class="tag" style="margin-top:6px">${esc(P.src)}</div>`:''}
- <h2>Sexo</h2><select onchange="pset('sex',this.value)"><option value="M" ${P.sex==='M'?'selected':''}>Hombre</option><option value="F" ${P.sex==='F'?'selected':''}>Mujer</option></select>
- <h2>Edad</h2><input type="number" inputmode="numeric" value="${P.age||''}" oninput="pset('age',this.value)">
+ <h2>Fecha de nacimiento (se ingresa una vez)</h2><input type="date" style="width:100%" min="1900-01-01" max="${iso(new Date())}" value="${esc(P.nac||'')}" onchange="nacSet(this.value)">
+ <h2>Edad (solo lectura)</h2><div class="sum" id="edadro" style="background:#efe9da;margin:0">${P.nac&&P.age>0?P.age+' años 🔒':P.age>0?P.age+' años (anotada antes; ingresa tu fecha de nacimiento para reemplazarla)':'Ingresa tu fecha de nacimiento'}</div>
+ <h2>Sexo</h2><div class="seg" style="flex-wrap:wrap">${[['M','Hombre'],['F','Mujer'],['N','No definido'],['P','Prefiero no contestar']].map(s=>`<button class="${P.sex===s[0]?'on':''}" onclick="pset('sex','${s[0]}');render()">${s[1]}</button>`).join('')}</div>
+ ${P.sex==='N'||P.sex==='P'?'<div class="sub" style="margin-top:6px">Se utiliza el punto medio entre Hombre y Mujer en la base de calorías a consumir.</div>':''}
+ <div class="sub" style="margin-top:6px">🔗 Fecha de nacimiento y sexo se comparten con Mi rutina y AyuNova.</div>
  <h2>Actividad física (sin contar lo que registras en Mi rutina)</h2><select onchange="pset('act',this.value)">${ACT.map(a=>`<option value="${a[1]}" ${a[1]===P.act?'selected':''}>${a[0]}</option>`).join('')}</select>
  <div class="sum" id="pres" style="background:#fff;margin-top:10px"></div></div>`}
 /* --- Mi plan --- */
@@ -600,6 +609,7 @@ function planCard(){if(!S.pd)pdInit();const d=S.pd,P=D.profile,w=curW(),minor=P.
 function planSave(){const d=S.pd,o=planPreview(d);if(o.err){toast(o.err);return}
  if(d.rate==='agr'&&d.obj!=='Mantener'&&!confirm('El ritmo agresivo es el máximo permitido y exige más disciplina. Conviene hacerlo con apoyo de un nutricionista. ¿Usar este ritmo?'))return;
  D.plan=d.obj==='Mantener'?{obj:'Mantener',target:0,rate:'nor',grams:0,start:TODAY,startW:o.w}:{obj:d.obj,target:o.tg,rate:d.rate,grams:o.g,start:TODAY,startW:o.w};
+ if(cmOk()&&D.plan.obj!=='Mantener')CLM.setPlan('calorias',{obj:D.plan.obj,target:D.plan.target,grams:D.plan.grams,start:D.plan.start,startW:D.plan.startW});
  S.pd=null;save();toast('Plan guardado');render()}
 /* --- Mis comidas --- */
 function mealsCard(){return `<div class="card"><div class="top"><h1>Mis comidas</h1><button class="inf" onclick="info('comidas')" aria-label="Información">i</button></div>
