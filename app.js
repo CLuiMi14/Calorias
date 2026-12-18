@@ -678,14 +678,15 @@ function medModal(){modal(`<h1>Registrar medidas</h1>${medForm(cmOk()?CLM.ultimo
 function pset(k,v){const P=D.profile;P[k]=(k==='sex')?v:(+v||0);if(k==='w'||k==='h')P.src='';
  if(k==='sex'&&cmOk())CLM.setPersona('calorias',{sexo:{M:'H',F:'M',N:'N',P:'P'}[v]});
  save();updPerfil();updPlan()}
+function nacTxt(el){const t=el.value.trim();if(!t)return;const f=cmOk()?CLM.parseFecha(t):null;if(!f){toast('Escribe la fecha así: 14/01/1977');return}nacSet(f)}
 function nacSet(v){const P=D.profile;if(!v)return;const e=cmOk()?CLM.edadDe(v):null;if(e==null){toast('Esa fecha de nacimiento no sirve.');return}
- P.nac=v;P.age=e;P.src='';if(cmOk())CLM.setPersona('calorias',{nac:v});save();const el=document.getElementById('edadro');if(el)el.textContent=e+' años 🔒';updPerfil();updPlan()}
+ P.nac=v;P.age=e;P.src='';if(cmOk())CLM.setPersona('calorias',{nac:v});save();const el=document.getElementById('edadro');if(el)el.textContent=e+' años 🔒';const st=document.getElementById('nacst');if(st&&cmOk())st.textContent=CLM.estadoNac('calorias');toast('Fecha de nacimiento guardada y compartida');updPerfil();updPlan()}
 function updPerfil(){const t=tdeeInfo(),P=D.profile,el=document.getElementById('pres');if(!el)return;
  if(!t){el.innerHTML=P.age>0&&P.age<18?'<b>Perfil de menor de edad.</b><div class="sub" style="margin-top:4px">La app solo registra lo que se come, sin meta de calorías ni objetivo de bajar o subir de peso. Si hay dudas sobre la alimentación, conviene consultar a un pediatra o nutricionista.</div>':'<div class="sub">Completa edad (18 o más), estatura y peso para calcular tu meta.</div>';return}
  const g=goalsCalc();
  el.innerHTML=`<div class="sub">Metabolismo basal (Mifflin-St Jeor): <b>${F(t.bmr)} kcal</b> · Gasto diario estimado: <b>${F(t.tdee)} kcal</b></div><div class="sub" style="margin-top:4px">Tu meta diaria hoy: <b>${F(g.kcal)} kcal</b> (${esc(D.plan.obj)}). Los macros se reparten 20 % proteína, 50 % carbohidratos y 30 % grasa. Son estimaciones, no indicaciones médicas.</div>`}
 function perfilCard(){const P=D.profile;return `<div class="card"><h1>Mi perfil</h1><div class="sub">Con esto se calcula tu meta diaria. Se guarda solo en este teléfono.</div>
- <h2>Fecha de nacimiento (se ingresa una vez)</h2><input type="date" style="width:100%" min="1900-01-01" max="${iso(new Date())}" value="${esc(P.nac||'')}" onchange="nacSet(this.value)">
+ <h2>Fecha de nacimiento (escríbela: dd/mm/aaaa)</h2><input type="text" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="dd/mm/aaaa" style="width:100%" value="${esc(window.CLM?CLM.fechaTxt(P.nac):'')}" oninput="CLM.mascaraEv(this)" onchange="nacTxt(this)"><div class="sub" id="nacst" style="margin-top:4px">${cmOk()?esc(CLM.estadoNac('calorias')):''}</div>
  <h2>Edad (solo lectura)</h2><div class="sum" id="edadro" style="background:#efe9da;margin:0">${P.nac&&P.age>0?P.age+' años 🔒':P.age>0?P.age+' años (anotada antes; ingresa tu fecha de nacimiento para reemplazarla)':'Ingresa tu fecha de nacimiento'}</div>
  <h2>Sexo</h2><div class="seg" style="flex-wrap:wrap">${[['M','Hombre'],['F','Mujer'],['N','No definido'],['P','Prefiero no contestar']].map(s=>`<button class="${P.sex===s[0]?'on':''}" onclick="pset('sex','${s[0]}');render()">${s[1]}</button>`).join('')}</div>
  ${P.sex==='N'||P.sex==='P'?'<div class="sub" style="margin-top:6px">Se utiliza el punto medio entre Hombre y Mujer en la base de calorías a consumir.</div>':''}
