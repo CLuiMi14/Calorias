@@ -396,7 +396,7 @@ async function scan(){
  }catch(e){const t=document.getElementById('scs');if(t)t.textContent='No pude usar la cámara (¿diste el permiso?). Escribe el código abajo.'}}
 
 /* ===== Dictado de alimentos (Web Speech del navegador + voz.js) ===== */
-const VOZ_POR={'Huevo':50,'Plátano':120,'Manzana':180,'Naranja':150,'Mandarina':90,'Pera':170,'Durazno':150,'Kiwi':75,'Yogur natural':125,'Yogur natural descremado':125,'Marraqueta (valores de pan francés)':100,'Pan francés':100,'Palta (aguacate)':150,'Tomate':120,'Zanahoria':70,'Papa':150,'Pan blanco':30,'Pan integral':30,'Jamón cocido':20,'Galletas de soda':8,'Pechuga de pollo sin piel':170,'Salchicha de vacuno':50,'Camote':130,'Cebolla':110};
+const VOZ_POR={'Huevo':50,'Plátano':120,'Manzana':180,'Naranja':150,'Mandarina':90,'Pera':170,'Durazno':150,'Kiwi':75,'Yogur natural':125,'Yogur natural descremado':125,'Marraqueta':100,'Hallulla':100,'Palta (aguacate)':150,'Tomate':120,'Zanahoria':70,'Papa':150,'Pan blanco':30,'Pan integral':30,'Jamón cocido':20,'Galletas de soda':8,'Pechuga de pollo sin piel':170,'Salchicha de vacuno':50,'Camote':130,'Cebolla':110};
 let _vf=null,_vr=null;
 function vozFoods(){const n=DB.off.length+D.mine.length;if(_vf&&_vf.n===n)return _vf.l;const l=[];
  DB.cur.forEach((a,i)=>{let por=VOZ_POR[a[0]]||0;if(!por)for(const s of a[2])for(const m of(s[6]||[]))if(!por&&!/cup|oz|tbsp|tsp/i.test(m[0])&&m[1]<700)por=m[1];l.push({key:'c:'+i,name:a[0],alias:a[1]||[],por})});
