@@ -527,7 +527,8 @@ function medForm(u){const P=D.profile,ph=(v,f)=>v!=null?F1(v)+(f?' · '+fd(f):''
 function dl(name,text){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
 async function exportData(){const withPh=document.getElementById('wph')&&document.getElementById('wph').checked;
  const out={app:'calorias',v:1,exported:Date.now(),data:D,photos:withPh?await phAll():{}};if(cmOk())out.medidas={lista:CLM.lista(),est:CLM.estatura()};
- D.lastBackup=Date.now();out.data=D;save();dl('gramo-a-gramo-respaldo-'+TODAY+'.json',JSON.stringify(out));toast('Respaldo descargado');render()}
+ const prevBk=D.lastBackup;D.lastBackup=Date.now();out.data=D;const r=await CLGuardar.guardar(new Blob([JSON.stringify(out)],{type:'application/json'}),'gramo-a-gramo-respaldo-'+TODAY+'.json',{titulo:'Respaldo Gramo a Gramo'});
+ if(r==='cancelado'){D.lastBackup=prevBk;toast(CLGuardar.mensaje(r));return}save();toast(CLGuardar.mensaje(r));render()}
 const ob2=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:{};
 function importData(inp){const f=inp.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{let j;try{j=JSON.parse(r.result)}catch(e){toast('El archivo no es válido');return}
  if(!j||j.app!=='calorias'||!j.data||!Array.isArray(j.data.entries)){toast('Este archivo no es un respaldo de Gramo a Gramo');return}
@@ -768,7 +769,7 @@ function respaldoCard(){const dias=D.lastBackup?Math.floor((Date.now()-D.lastBac
  return `<div class="card" id="resp"><h1>Respaldo</h1><div class="sub">${dias==null?'Aún no has hecho un respaldo.':'Último respaldo: hace '+dias+' días.'} Tus datos viven solo en este teléfono: si lo pierdes o desinstalas la app, se pierden. La app te avisa cuando pasa una semana.</div>
  <label class="sub" style="display:block;margin-top:8px"><input type="checkbox" id="wph" checked> Incluir fotos (pesa más)</label>
  <button class="btn" onclick="exportData()">Descargar respaldo</button>
- <h2>Restaurar desde un archivo</h2><input type="file" accept="application/json,.json" onchange="importData(this)"></div>`}
+ <h2>Restaurar desde un archivo</h2><input type="file" accept="application/json,.txt,text/plain,.json" onchange="importData(this)"></div>`}
 function fuentesCard(){
  return `<div class="card"><h1>Fuentes y avisos</h1>
  <p class="sub" style="margin-top:6px">Gramo a Gramo es una guía y no reemplaza a un nutricionista ni a un médico. Las calorías son estimaciones: cambian con la cocción, la marca y la forma de pesar. No es adecuada para menores de edad como herramienta de dieta, ni para personas con trastornos alimentarios.</p>
