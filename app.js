@@ -763,6 +763,7 @@ function mealRenOk(i){const m=D.meals[i],n=document.getElementById('mr_n').value
 function mealDel(i){const m=D.meals[i];if(!confirm('¿Quitar “'+m.name+'” de tu lista? Lo ya registrado se conserva.'))return;D.meals.splice(i,1);save();render()}
 function viewAj(){return `<div class="app"><div class="top"><h1>Ajustes</h1><button class="inf" onclick="info('aj')" aria-label="Información">i</button></div>
  ${planCard()}${mealsCard()}${perfilCard()}${medCard()}${respaldoCard()}${seguridadCard()}${fuentesCard()}</div>`}
+if(window.CL_MANT)window.CL_MANT.backup=()=>exportData();
 function respaldoCard(){const dias=D.lastBackup?Math.floor((Date.now()-D.lastBackup)/MSEC):null;
  return `<div class="card" id="resp"><h1>Respaldo</h1><div class="sub">${dias==null?'Aún no has hecho un respaldo.':'Último respaldo: hace '+dias+' días.'} Tus datos viven solo en este teléfono: si lo pierdes o desinstalas la app, se pierden. La app te avisa cuando pasa una semana.</div>
  <label class="sub" style="display:block;margin-top:8px"><input type="checkbox" id="wph" checked> Incluir fotos (pesa más)</label>
@@ -775,7 +776,7 @@ function fuentesCard(){
  <p class="sub" style="margin-top:8px"><b>Productos de Chile:</b> contiene información de Open Food Facts, disponible bajo la licencia ODbL; el contenido individual bajo DbCL. Son datos colaborativos y pueden tener errores. <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener">openfoodfacts.org</a></p>
  <p class="sub" style="margin-top:8px"><b>Ayudar a completar la base:</b> si un producto chileno no aparece o no tiene calorías, puedes agregarlo a Open Food Facts (cuenta gratuita) y quedará disponible para todos. <a href="https://world.openfoodfacts.org/cgi/product.pl?type=search_or_add" target="_blank" rel="noopener">Agregar un producto</a></p>
  <p class="sub" style="margin-top:8px">Base cargada: ${DB.cur.length} alimentos comunes en español, ${F(DB.usda.length)} del USDA y ${F(DB.off.length)} productos chilenos.</p>
- <button class="btn d" onclick="wipe()">Borrar todos mis datos</button></div>`}
+ <div id="clm-host"></div></div>`}
 
 /* ===== Información (botón i) ===== */
 const INFO={

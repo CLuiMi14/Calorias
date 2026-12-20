@@ -1,5 +1,5 @@
-const VERSION='calorias-v22';
-const FILES=['./','index.html','styles.css','medidas.js','grafico.js','plan.js','voz.js','app.js','manifest.webmanifest','icon-192.png','icon-512.png','data/curated.json','data/off_cl.json','data/usda.json'];
+const VERSION='calorias-v23';
+const FILES=['./','index.html','styles.css','medidas.js','mantenimiento.js','mant-config.js','grafico.js','plan.js','voz.js','app.js','manifest.webmanifest','icon-192.png','icon-512.png','data/curated.json','data/off_cl.json','data/usda.json'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(VERSION).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()))});
 // Solo borra cachés propias (calorias-*): las demás apps del mismo dominio usan las suyas.
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith('calorias-')&&k!==VERSION).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
