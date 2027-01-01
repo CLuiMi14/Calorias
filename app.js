@@ -724,8 +724,11 @@ function planPreview(d){const P=D.profile,w=curW(),t=tdeeInfo(),o={err:'',w};
  if(d.rate==='cus'){g=Math.round(+String(d.cus).replace(',','.'));if(!(g>0)){o.err='Escribe los gramos por semana.';return o}
   if(g>o.cap){o.err='Máximo '+F(o.cap)+' g por semana ('+GG.TOPE[d.obj]+' % de tu peso). Más rápido no es seguro.';return o}}
  else g=GG.gramsWeek(w,GG.pctOf(d.obj,d.rate,im));
- o.g=g;o.tg=tg;o.weeks=GG.weeksTo(w,tg,g);o.end=GG.addDays(TODAY,Math.ceil(o.weeks*7));
+ o.g=g;o.tg=tg;o.weeks=GG.weeksTo(w,tg,g);o.end=GG.addDays(baseMeta(d.obj,tg),Math.ceil(o.weeks*7));
  const r=GG.dailyGoal(t.tdee,d.obj,g,t.floor);o.kcal=r.kcal;o.limited=r.limited;o.floor=t.floor;return o}
+/* Misma base que Historial: si no cambia objetivo ni meta, se cuenta desde el último pesaje o el inicio del plan (el más reciente). */
+function baseMeta(obj,tg){const pl=D.plan;if(!(pl.start&&obj===pl.obj&&Math.abs(tg-pl.target)<=0.05))return TODAY;
+ const l=cmOk()?CLM.lista().filter(x=>x.peso!=null):[],f=l.length?l[l.length-1].f:'';return f>pl.start?f:pl.start}
 function planSum(d){const o=planPreview(d);if(o.err)return `<div class="sub" style="color:var(--f)">${esc(o.err)}</div>`;
  if(d.obj==='Mantener')return `<b>Resumen</b><div class="sub" style="margin-top:3px">Mantener tu peso. Meta diaria: <b>${F(o.kcal)} kcal</b> (+ lo que gastes en ejercicio).</div>`;
  return `<b>Resumen</b><div class="sub" style="margin-top:3px">${d.obj==='Bajar'?'Bajar':'Subir'} ${F1(Math.abs(o.w-o.tg))} kg en unas ${Math.round(o.weeks)} semanas (hasta el ${fmtL(o.end)}).<br>Meta diaria: <b>${F(o.kcal)} kcal</b> (+ lo que gastes en ejercicio).${o.limited?'<br>⚠️ Para ese ritmo tocaría comer menos de '+F(o.floor)+' kcal; dejé ese mínimo por seguridad, así que irás más lento.':''}</div>`}
