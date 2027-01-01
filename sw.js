@@ -1,4 +1,4 @@
-const VERSION='calorias-v31';
+const VERSION='calorias-v32';
 const FILES=['./','index.html','styles.css','medidas.js','guardar.js','mantenimiento.js','actualizacion.js','luilab-firma.js','mant-config.js','grafico.js','plan.js','voz.js','app.js','manifest.webmanifest','icon-192.png','icon-512.png','data/curated.json','data/off_cl.json','data/usda.json'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(VERSION).then(c=>c.addAll(FILES.map(u=>new Request(u,{cache:'reload'})))).then(()=>self.skipWaiting()))});
 // Solo borra cachés propias (calorias-*): las demás apps del mismo dominio usan las suyas.
