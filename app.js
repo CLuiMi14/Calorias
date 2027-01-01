@@ -126,7 +126,7 @@ const dayTot=d=>dayEntries(d).reduce((a,e)=>({k:a.k+e.k,p:a.p+e.p,c:a.c+e.c,fa:a
 const r10=x=>Math.round(x/10)*10;
 function tdeeInfo(){const P=D.profile;if(!(P.age>=18)||!P.h||!P.w)return null;
  const bmr=10*P.w+6.25*P.h-5*P.age+(P.sex==='M'?5:P.sex==='F'?-161:-78);return{bmr,tdee:bmr*P.act,floor:P.sex==='M'?1500:1200,sex:P.sex}} // N/P: punto medio entre hombre y mujer, piso 1.200
-/* g/semana vigentes: si el ritmo es en %, se recalcula con el peso actual (cada pesaje); si son "mis gramos", los que elegiste (con tope). */
+/* g/semana vigentes: si el ritmo es en %, se recalcula con el peso actual (cada pesaje); si es "Personalizado", los que elegiste (con tope). */
 function gramsNow(){const pl=D.plan;if(!pl||pl.obj==='Mantener')return 0;const w=curW();
  if(pl.rate&&pl.rate!=='cus'&&w>0&&D.profile.h>0){const im=GG.imc(w,D.profile.h),pc=GG.pctOf(pl.obj,pl.rate,im);if(pc)return Math.min(GG.gramsWeek(w,pc),GG.capGrams(pl.obj,w))}
  const g=pl.gnow>0?pl.gnow:pl.grams;return w>0&&g>0?Math.min(g,GG.capGrams(pl.obj,w)||g):g}
@@ -708,7 +708,7 @@ function perfilCard(){const P=D.profile;return `<div class="card"><h1>Mi perfil<
  <h2>Actividad física (sin contar lo que registras en Mi rutina)</h2><select onchange="pset('act',this.value)">${ACT.map(a=>`<option value="${a[1]}" ${a[1]===P.act?'selected':''}>${a[0]}</option>`).join('')}</select>
  <div class="sum" id="pres" style="background:#fff;margin-top:10px"></div></div>`}
 /* --- Mi plan --- */
-function pdInit(){const p=D.plan,mn=D.profile.age>0&&D.profile.age<18;S.pd={obj:mn?'Mantener':p.obj,target:p.target?String(p.target).replace('.',','):'',rate:p.rate,cus:p.rate==='cus'&&p.grams?String(p.grams):''}}
+function pdInit(){const p=D.plan,mn=D.profile.age>0&&D.profile.age<18;S.pd={obj:mn?'Mantener':p.obj,target:p.target?String(p.target).replace('.',','):'',rate:p.rate,cus:p.rate==='cus'&&gramsNow()>0?String(gramsNow()):''}}
 function pdSet(k,v,soft){if(!S.pd)pdInit();S.pd[k]=v;if(k==='obj'&&v==='Mantener')S.pd.rate='nor';if(soft)updPlan();else render()}
 function planPreview(d){const P=D.profile,w=curW(),t=tdeeInfo(),o={err:'',w};
  if(!t){o.err=P.age>0&&P.age<18?'Para menores de 18 años solo está “Mantener” y no hay meta de calorías.':'Completa edad (18 o más), estatura y peso en Mi perfil y Medidas.';return o}
@@ -737,7 +737,7 @@ function planCard(){if(!S.pd)pdInit();const d=S.pd,P=D.profile,w=curW(),minor=P.
  let rates='';
  if(meta){const tr=GG.tramos(d.obj,im),nm3=['Ligera','Normal','Agresiva'],ks=['lig','nor','agr'];
   rates=`<h2>Planes · g por semana</h2><div class="pg">`+ks.map((k,i)=>`<div class="opt pl ${d.rate===k?'on':''}" onclick="pdSet('rate','${k}')"><b>${nm3[i]}${k==='agr'?' ⚠️':''}</b><span>${String(tr[i]).replace('.',',')} % · ${w?F(GG.gramsWeek(w,tr[i])):'—'} g</span></div>`).join('')
-  +`<div class="opt pl ${d.rate==='cus'?'on':''}" onclick="pdSet('rate','cus')"><b>Mis gramos</b><span>máx. ${w?F(GG.capGrams(d.obj,w)):'—'} g</span></div></div>`
+  +`<div class="opt pl ${d.rate==='cus'?'on':''}" onclick="pdSet('rate','cus')"><b>Personalizado</b><span>máx. ${w?F(GG.capGrams(d.obj,w)):'—'} g</span></div></div>`
   +(d.rate==='cus'?`<input type="number" inputmode="numeric" placeholder="Gramos por semana" value="${esc(d.cus)}" oninput="pdSet('cus',this.value,true)" style="margin-top:6px">`:'')}
  const pi=planIni();
  const ini=pi?`<div class="sub pini">📍 <b>Plan inicial</b>: ${fmtD(pi.start)} ${pi.start.slice(0,4)} · ${F1(pi.w)} kg · ${F(pi.g)} g/sem<br>50 % (${F1(pi.pw)} kg): ${fmtD(pi.mid)} · Meta: ${fmtD(pi.end)} ${pi.end.slice(0,4)}${(D.plan.cambios||[]).length?`<br>Cambios de ritmo: ${D.plan.cambios.map(c=>fmtD(c.f)+' ('+F(c.g)+' g)').join(', ')}`:''}</div>
@@ -802,7 +802,7 @@ voz:['Dictar alimentos','<p>Toca 🎙 y di, por ejemplo: <b>“200 gramos de pol
  hist:['Historial de calorías','<p><b>Colores:</b> verde = dentro de tu meta; ámbar = sobre la meta; punto = día con una receta. Toca un día para ver su detalle.</p><p>El calendario colorea cada día: verde si quedaste dentro de tu meta y ámbar si la superaste (la meta incluye lo que gastaste en ejercicio).</p><p>Los botones cambian el gráfico: 7 días, 4 semanas (promedio por semana) o 6 meses (promedio por mes).</p>'],
  peso:['Peso','<p>Línea verde: tu peso real. Gris punteada: el plan según tu ritmo elegido. Verde punteada: hacia dónde vas a tu ritmo real de las últimas 4 semanas; la bandera marca la fecha estimada de llegada.</p><p>Es una estimación y el peso sube y baja día a día: mira la tendencia, no un día suelto.</p>'],
  med:['Cintura y cadera','<p>Van en un gráfico aparte del peso porque sus valores son muy distintos. Se comparten con Mi rutina y AyuNova.</p>'],
- plan:['Mi plan','<p>Elige si quieres bajar, mantener o subir, tu meta en kg y el plan semanal (como % de tu peso). El tope es 1 % por semana para bajar y 0,5 % para subir.</p><p><b>Planes para bajar:</b> con IMC de 25 o más: Ligera 0,3 %, Normal 0,6 %, Agresiva 1 %. Con IMC bajo 25 son más suaves: 0,1 %, 0,4 % y 0,8 %. Para subir: 0,15 %, 0,25 % y 0,5 %. “Mis gramos” permite elegir los tuyos, hasta el tope.</p><p><b>Reglas:</b> con cada pesaje se recalculan tus kcal diarias y las fechas desde tu último peso. Tu <b>plan inicial</b> (fecha, peso y fechas del 50 % y la meta) queda fijo y es contra lo que se compara tu avance. Cambiar de plan es un hito: lo anterior se conserva. “Reiniciar comparación” toma tu peso de hoy y tu plan actual como nuevo plan inicial.</p><p>Menores de 18 años: solo “Mantener”. Son aproximaciones, no consejo médico.</p>'],
+ plan:['Mi plan','<p>Elige si quieres bajar, mantener o subir, tu meta en kg y el plan semanal (como % de tu peso). El tope es 1 % por semana para bajar y 0,5 % para subir.</p><p><b>Planes para bajar:</b> con IMC de 25 o más: Ligera 0,3 %, Normal 0,6 %, Agresiva 1 %. Con IMC bajo 25 son más suaves: 0,1 %, 0,4 % y 0,8 %. Para subir: 0,15 %, 0,25 % y 0,5 %. “Personalizado” permite elegir los tuyos, hasta el tope.</p><p><b>Reglas:</b> con cada pesaje se recalculan tus kcal diarias y las fechas desde tu último peso. Tu <b>plan inicial</b> (fecha, peso y fechas del 50 % y la meta) queda fijo y es contra lo que se compara tu avance. Cambiar de plan es un hito: lo anterior se conserva. “Reiniciar comparación” toma tu peso de hoy y tu plan actual como nuevo plan inicial.</p><p>Menores de 18 años: solo “Mantener”. Son aproximaciones, no consejo médico.</p>'],
  comidas:['Mis comidas','<p>Activa o desactiva las comidas que haces. Por defecto: Desayuno, Almuerzo y Cena. Puedes crear otras o renombrarlas. Lo ya registrado nunca se borra.</p>'],
  aj:['Ajustes','<p>Aquí están tu plan, tus comidas, tu perfil y medidas, los respaldos, el PIN opcional y las fuentes de datos.</p>']};
 function info(t){const x=INFO[t];modal(`<h1>${x?x[0]:'Gramo a Gramo'} <small style="font-size:13px;color:var(--mut)">v${VER}</small></h1>
