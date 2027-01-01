@@ -125,7 +125,7 @@ const dayEntries=d=>D.entries.filter(e=>e.date===d);
 const dayTot=d=>dayEntries(d).reduce((a,e)=>({k:a.k+e.k,p:a.p+e.p,c:a.c+e.c,fa:a.fa+e.fa,fi:a.fi+(e.fi||0)}),{k:0,p:0,c:0,fa:0,fi:0});
 const r10=x=>Math.round(x/10)*10;
 function tdeeInfo(){const P=D.profile;if(!(P.age>=18)||!P.h||!P.w)return null;
- const bmr=10*P.w+6.25*P.h-5*P.age+(P.sex==='M'?5:P.sex==='F'?-161:-78);return{bmr,tdee:bmr*P.act,floor:P.sex==='M'?1500:1200}} // N/P: punto medio entre hombre y mujer, piso 1.200
+ const bmr=10*P.w+6.25*P.h-5*P.age+(P.sex==='M'?5:P.sex==='F'?-161:-78);return{bmr,tdee:bmr*P.act,floor:P.sex==='M'?1500:1200,sex:P.sex}} // N/P: punto medio entre hombre y mujer, piso 1.200
 /* g/semana vigentes: si el ritmo es en %, se recalcula con el peso actual (cada pesaje); si son "mis gramos", los que elegiste (con tope). */
 function gramsNow(){const pl=D.plan;if(!pl||pl.obj==='Mantener')return 0;const w=curW();
  if(pl.rate&&pl.rate!=='cus'&&w>0&&D.profile.h>0){const im=GG.imc(w,D.profile.h),pc=GG.pctOf(pl.obj,pl.rate,im);if(pc)return Math.min(GG.gramsWeek(w,pc),GG.capGrams(pl.obj,w))}
@@ -184,11 +184,24 @@ function delEntries(ids){const es=D.entries.filter(e=>ids.includes(e.id));if(!es
 function mealCard(m,date,ed){const l=dayEntries(date).filter(e=>e.meal===m.name),k=l.reduce((a,e)=>a+e.k,0),t=l.reduce((a,e)=>({p:a.p+e.p,c:a.c+e.c,fa:a.fa+e.fa}),{p:0,c:0,fa:0}),sel=S.sel&&S.tab==='hoy',allck=l.length&&sel&&l.every(e=>S.sel.has(e.id));
  return `<div class="card mc"><div class="mrow">${sel&&l.length?`<span class="cbx" data-m="${esc(m.name)}" onclick="selMeal(this.dataset.m)">${allck?'☑':'☐'}</span>`:''}<span class="mic">${esc(m.icon)}</span><b class="mn">${esc(m.name)}</b><span class="mk"><b>${F(k)}</b> kcal${l.length?`<small>P ${F(t.p)} · C ${F(t.c)} · G ${F(t.fa)}</small>`:''}</span>${ed&&!sel?`<button class="addb" data-m="${esc(m.name)}" onclick="openAdd(this.dataset.m)" aria-label="Agregar a ${esc(m.name)}">+</button>`:''}</div>
  ${l.length?l.map(e=>entryRow(e,ed)).join(''):'<div class="empty">Sin alimentos aún</div>'}</div>`}
+/* Proyección a 30 días si se mantiene la ingesta del día (7.700 kcal ≈ 1 kg). Advertencia de mínimo: días pasados o hoy desde las 20:00. */
+function projInfo(k,sp,date){const t=tdeeInfo();if(!t||!(k>0))return null;
+ const fl=t.floor,late=date<TODAY||(date===TODAY&&new Date().getHours()>=20);
+ if(k<fl){if(!late)return null;
+  return{cls:'wa',short:'⚠️ Muy poco<br>Ver detalle ›',detail:`⚠️ Comiste ${F(k)} kcal: bajo el mínimo de ${F(fl)} kcal sin control profesional (1.500 hombres · 1.200 mujeres). Consulta a un médico o nutricionista.`}}
+ const bal=k-(t.tdee+sp),kg=bal*30/7700,a=Math.abs(kg),n=(Math.round(a*10)/10).toLocaleString('es-CL',{minimumFractionDigits:1,maximumFractionDigits:1});
+ let cls,short;
+ if(a<0.3){cls='';short='Mantendrías tu<br>peso en un mes ›'}
+ else if(kg<0){cls='';short=`Bajarías ≈${n} kg<br>en un mes ›`}
+ else{cls='up';short=`Subirías ≈${n} kg<br>en un mes ›`}
+ const w=a<0.3?'tu peso se mantendría':`tu peso ${kg<0?'bajaría':'subiría'} ≈ <b>${n} kg en 30 días</b>`;
+ return{cls,short,detail:`<b>Si mantienes este ritmo:</b> ${w}.<br>Gasto diario estimado: ${F(t.tdee+sp)} kcal. Hoy: ${F(k)} kcal → ${bal<0?'déficit':'superávit'} de ${F(Math.abs(bal))} kcal/día.<br><span class="sub">Estimación (7.700 kcal ≈ 1 kg). Un solo día no define el mes.</span>`}}
 function viewHoy(){
  const g=goalsCalc(),goal=g?g.kcal:null,t=dayTot(S.date),sp=gasto(S.date),total=goal!=null?goal+sp:null,left=total!=null?total-t.k:null,over=left!=null&&left<0;
  const gp=total?total*.2/4:null,gc=total?total*.5/4:null,gg=total?total*.3/9:null;
  const bar=(n,v,go,col)=>`<div class="row"><span><b>${n}</b><i style="font-style:normal">${F(v)}${go?'/'+F(go):''} g</i></span><div class="bar"><i style="width:${go?Math.min(100,v/go*100):0}%;background:${col}"></i></div></div>`;
- const head=left!=null?`<div class="kbig"><b class="${over?'neg':''}">${F(Math.abs(left))}</b><span>${over?'kcal de más':'kcal restantes'}</span></div>
+ const pj=left!=null?projInfo(t.k,sp,S.date):null;
+ const head=left!=null?`<div class="kr"><div class="kbig"><b class="${over?'neg':''}">${F(Math.abs(left))}</b><span>${over?'kcal de más':'kcal restantes'}</span></div>${pj?`<button class="pj ${pj.cls}" onclick="S.pj=!S.pj;render()" aria-expanded="${!!S.pj}">${pj.short}</button>`:''}</div>
   <div class="sub">Meta ${F(goal)} + Gastadas 🏋️ ${F(sp)} − Consumidas ${F(t.k)}</div>`
   :`<div class="kbig"><b>${F(t.k)}</b><span>kcal consumidas</span></div><div class="sub">${D.profile.age>0&&D.profile.age<18?'Perfil de menor de edad: solo registro, sin meta de calorías.':'Completa tu perfil y tu plan en <a href="#" onclick="S.tab=\'aj\';render();return false">Ajustes</a> para ver cuántas te quedan.'}</div>`;
  const note=g&&g.legacy?`<div class="sub" style="margin-top:6px">Usas la meta antigua (${D.plan.obj==='Bajar'?'15 % menos':'10 % más'}). Define tu ritmo en <a href="#" onclick="S.tab='aj';render();return false">Mi plan</a>.</div>`:g&&g.limited?`<div class="sub" style="margin-top:6px">⚠️ Tu ritmo pedía menos de ${F(g.floor)} kcal: dejé ese mínimo por seguridad.</div>`:'';
@@ -196,7 +209,7 @@ function viewHoy(){
  return `<div class="app">${banner()}
  <div class="top"><div class="flex"><button class="ch" onclick="shiftDate(-1)" aria-label="Día anterior">◀</button><h1>${esc(dateLabel(S.date))}</h1><button class="ch" onclick="shiftDate(1)" aria-label="Día siguiente">▶</button></div><div class="flex">${S.sel?'':`<button class="ch" onclick="selStart()">☑ Seleccionar</button>`}<button class="inf" onclick="info('hoy')" aria-label="Información">i</button></div></div>
  ${S.date!==TODAY?`<a href="#" class="sub" onclick="setDate(TODAY);return false">Volver a hoy</a>`:''}
- <div class="card sumc">${head}<div class="mac3">${bar('Proteína',t.p,gp,'var(--p)')}${bar('Carbo',t.c,gc,'var(--c)')}${bar('Grasa',t.fa,gg,'var(--f)')}</div>${note}</div>
+ <div class="card sumc">${head}<div class="mac3">${bar('Proteína',t.p,gp,'var(--p)')}${bar('Carbo',t.c,gc,'var(--c)')}${bar('Grasa',t.fa,gg,'var(--f)')}</div>${note}${pj&&S.pj?`<div class="pjd">${pj.detail}</div>`:''}</div>
  ${mealsFor(S.date).map(m=>mealCard(m,S.date,ed)).join('')}
  <div class="sub" style="text-align:center">Las comidas activas se cambian en Ajustes ▸ Mis comidas</div>
  ${S.sel?`<div class="stick"><div class="sub" style="margin-bottom:6px"><b>${S.sel.size}</b> seleccionado${S.sel.size===1?'':'s'} · toca un alimento o el cuadro de una comida</div><div class="mfoot inl"><button class="btn sec" onclick="selEnd()">Cancelar</button><button class="btn" ${S.sel.size?'':'disabled'} onclick="copyModal([...S.sel])">Copiar</button><button class="btn d" ${S.sel.size?'':'disabled'} onclick="delEntries([...S.sel])">Eliminar</button></div></div>`:''}</div>`}
