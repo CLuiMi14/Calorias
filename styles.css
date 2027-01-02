@@ -144,3 +144,5 @@ input[type=password]{font:inherit;width:100%;padding:11px 12px;border:1px solid 
 .vzres{background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin-top:8px;display:block}.vzres .gr select{width:auto;max-width:62%}.vzm textarea{font-size:15px}
 
 .kr{display:flex;justify-content:space-between;align-items:center;gap:8px}.pj{border:0;background:#eaf3ec;color:var(--g);border-radius:12px;padding:5px 9px;font:700 12px system-ui,sans-serif;text-align:right;line-height:1.25;cursor:pointer;flex:none}.pj.up{background:#fbe9e3;color:var(--f)}.pj.wa{background:#fff1d6;color:#8a5a00}.pjd{margin-top:8px;padding:8px 10px;border-radius:10px;background:#f3f8ef;font-size:13px;line-height:1.5}
+
+.usl{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;width:100%}.usc{font-size:13px;padding:4px 10px}.usc small{opacity:.7}
